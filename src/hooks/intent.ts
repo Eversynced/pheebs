@@ -333,11 +333,6 @@ export function classifyCommandSequence(command: string): string | undefined {
   }
   return count > 1 ? sequence : undefined;
 }
-
-// Same-row test gate: a test, then only `&&` links, then a write action. Pheebs records the
-// sequence; this is a reader's rule, mirrored by the SQL example in docs/architecture.md.
-export const GATED_SHIP_SEQUENCE = /test_run( && [a-z_]+)* && (commit|push|pr_create)/;
-
 export function isShellTool(toolName: string | undefined): boolean {
   return toolName !== undefined && SHELL_TOOL_NAMES.has(toolName);
 }

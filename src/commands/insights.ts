@@ -1,7 +1,8 @@
+import { buildLocalReport } from "@pheebs/core";
 import { hasBackend } from "../backend-config.js";
 import { resolveLogPath } from "../config.js";
 import { fetchInsights, fetchTeamInsights } from "../insights.js";
-import { DEFAULT_DAYS, localInsights, readLogRows } from "../insights-local.js";
+import { DEFAULT_DAYS, readLogRows } from "../insights-local.js";
 import { escapeControlChars, normalize } from "../insights-normalize.js";
 import { type RenderOptions, renderInsights } from "../insights-render.js";
 import { normalizeTeam } from "../insights-team-normalize.js";
@@ -125,7 +126,11 @@ export async function runInsights(args: string[]): Promise<void> {
 function runLocal(days: number, json: boolean): void {
   // The log was written on this machine, so its platform is the one the hooks ran on.
   const windows = process.platform === "win32";
-  const payload = localInsights(readLogRows(resolveLogPath()), days, new Date(), windows);
+  const payload = buildLocalReport(readLogRows(resolveLogPath()), {
+    days,
+    today: new Date(),
+    windows,
+  });
   if (json) {
     process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
     return;
