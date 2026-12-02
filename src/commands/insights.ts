@@ -1,4 +1,4 @@
-import { buildLocalReport } from "@pheebs/core";
+import { buildLocalReport } from "@eversynced/pheebs-core";
 import { hasBackend } from "../backend-config.js";
 import { resolveLogPath } from "../config.js";
 import { fetchInsights, fetchTeamInsights } from "../insights.js";
