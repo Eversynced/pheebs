@@ -307,8 +307,8 @@ function ownsLock(dir: string, nonce: string): boolean {
  * got there first, the file moved is its fresh lock, which is put back. The lock carries the pid
  * and a nonce, so a holder whose lock was taken over can tell, and never removes the new one.
  * The folder is not created here: a flusher that starts after uninstall removed the queue would
- * bring it back empty. `enqueue` creates it, so a missing folder means there is nothing to send. A caller whose folder is made elsewhere must
- * make it first.
+ * bring it back empty. `enqueue` creates it, so a missing folder means there is nothing to send.
+ * A caller whose folder is made elsewhere must make it first.
  */
 export function tryAcquireLock(dir: string, now = Date.now()): Lock | undefined {
   const nonce = randomUUID();
