@@ -612,12 +612,7 @@ export async function runFlush({ linger = false }: { linger?: boolean } = {}): P
   };
 
   for (let first = true; ; first = false) {
-    let lock: Lock | undefined;
-    try {
-      lock = tryAcquireLock(ctx.dir);
-    } catch {
-      return "nothing sent: the send queue's folder cannot be written";
-    }
+    const lock = tryAcquireLock(ctx.dir);
     if (!lock) return first ? notTaken(ctx.dir) : summary(ctx.dir);
     let recheck = false;
     try {
@@ -633,7 +628,7 @@ export async function runFlush({ linger = false }: { linger?: boolean } = {}): P
 }
 
 // The lock is not taken for two reasons: another flusher holds it, or the queue folder is gone
-// (uninstall, or a change of backend), which the lock taker leaves gone rather than revive.
+// after uninstall, which the lock taker leaves gone rather than revive.
 function notTaken(dir: string): string {
   return existsSync(dir)
     ? "a background flusher is already sending the queue"
