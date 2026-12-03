@@ -333,6 +333,7 @@ export function classifyCommandSequence(command: string): string | undefined {
   }
   return count > 1 ? sequence : undefined;
 }
+
 export function isShellTool(toolName: string | undefined): boolean {
   return toolName !== undefined && SHELL_TOOL_NAMES.has(toolName);
 }
