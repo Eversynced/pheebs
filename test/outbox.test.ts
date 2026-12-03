@@ -171,6 +171,12 @@ describe("trimToCaps", () => {
 });
 
 describe("the flusher lock", () => {
+  it("does not recreate a queue folder that was removed", () => {
+    const gone = join(dir, "removed");
+    expect(tryAcquireLock(gone)).toBeUndefined();
+    expect(existsSync(gone)).toBe(false);
+  });
+
   it("is exclusive while held, and free once released", () => {
     const lock = tryAcquireLock(dir);
     expect(lock).toBeDefined();

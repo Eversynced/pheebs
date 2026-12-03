@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { baseUrl, hasBackend, ingestBatchUrl, ingestUrl } from "./backend-config.js";
 import { resolveLogPath } from "./config.js";
 import { getDeveloperHandle } from "./developer-id.js";
@@ -610,6 +610,8 @@ export async function runFlush({ linger = false }: { linger?: boolean } = {}): P
     dir: scopeDir(scope),
     stillScoped: () => stillScoped(scope),
   };
+
+  if (!existsSync(ctx.dir)) return "the send queue is empty";
 
   for (let first = true; ; first = false) {
     let lock: Lock | undefined;
