@@ -4,11 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
+import { cliPath } from "./hook-runner.js";
 
-// The local report's bytes, pinned. A change that moves where the report is computed must leave
-// this file untouched; a change that alters a number has to update it on purpose.
-
-const cliPath = join(import.meta.dirname, "..", "dist", "cli.js");
 const freezePath = pathToFileURL(join(import.meta.dirname, "freeze-date.mjs")).href;
 const NOW = "2026-10-19T12:00:00.000Z";
 const DAY = 86_400_000;
@@ -50,7 +47,6 @@ function logLines(): string[] {
   ];
 }
 
-// The `windows` flag changes which detectors are judged, so the bytes are the Unix ones.
 describe.skipIf(process.platform === "win32")("pheebs insights --local --json", () => {
   it("prints the same bytes as the committed report for a fixed log and clock", () => {
     const home = tempDir("pheebs-home-");
