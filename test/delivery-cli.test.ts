@@ -337,6 +337,18 @@ describe("hook delivery", () => {
     }
   });
 
+  it("a flush with no queue folder leaves none behind", () => {
+    configure("http://10.255.255.1");
+    const result = spawnSync(process.execPath, [cliPath, "flush"], {
+      cwd: home,
+      env: env(0),
+      encoding: "utf-8",
+      timeout: 30_000,
+    });
+    expect(result.status).toBe(0);
+    expect(existsSync(join(home, ".pheebs", "outbox"))).toBe(false);
+  });
+
   it("never sends queued events to a backend configured after they were queued", async () => {
     const atA: unknown[] = [];
     const atB: unknown[] = [];
