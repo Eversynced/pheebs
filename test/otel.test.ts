@@ -57,6 +57,10 @@ describe("hasClaudeOtel", () => {
     expect(hasClaudeOtel({ env: { ...OLD_ENV } })).toBe(true);
     expect(hasClaudeOtel({ env: { MY_VAR: "1" } })).toBe(false);
     expect(hasClaudeOtel({ env: { CLAUDE_CODE_ENABLE_TELEMETRY: "1" } })).toBe(false);
+    // A user's own collector at a path that happens to end in /otel.
+    expect(hasClaudeOtel({ env: { OTEL_EXPORTER_OTLP_ENDPOINT: "https://c.example/otel" } })).toBe(
+      false,
+    );
     expect(hasClaudeOtel({})).toBe(false);
   });
 });

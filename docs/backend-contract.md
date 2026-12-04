@@ -120,9 +120,8 @@ A backend written for 1.10.0 needs no change, and one that validates strictly sh
 accepting these. The repo scan is unchanged, so `artifact_type` keeps `codex_skills` and
 `cursor_commands`: they describe files in a repository, not the agent in use.
 
-Contract 1.12.0 deprecates `/otel`. The client no longer configures Claude Code's exporter and
-removes the config an older version wrote, so a backend written for 1.11.0 needs no change. The
-route stays valid for the clients that still export, and it is no longer required.
+Contract 1.12.0 deprecates `/otel`: see [`/otel`](#otel-deprecated-optional). A backend written
+for 1.11.0 needs no change.
 
 ## `/ingest/batch` (optional)
 

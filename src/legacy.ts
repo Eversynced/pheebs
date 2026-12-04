@@ -102,9 +102,7 @@ function readLegacyConfig(
 
 /** Renamed into place, so a crash mid-write cannot leave a truncated file the developer owns.
  *  Written beside the real file, because a symlinked config (a dotfiles manager) must stay one. */
-function writeLegacyConfig(tool: LegacyTool, path: string, config: Record<string, unknown>): void {
-  const text =
-    tool === "codex" ? `${stringifyToml(config)}\n` : `${JSON.stringify(config, null, 2)}\n`;
+export function replaceFileAtomically(path: string, text: string): void {
   const target = realpathSync(path);
   // A random name opened exclusively: a repo can plant a symlink at a predictable one.
   const temp = `${target}.${randomBytes(6).toString("hex")}.pheebs-tmp`;
@@ -115,6 +113,13 @@ function writeLegacyConfig(tool: LegacyTool, path: string, config: Record<string
     rmSync(temp, { force: true });
     throw error;
   }
+}
+
+function writeLegacyConfig(tool: LegacyTool, path: string, config: Record<string, unknown>): void {
+  replaceFileAtomically(
+    path,
+    tool === "codex" ? `${stringifyToml(config)}\n` : `${JSON.stringify(config, null, 2)}\n`,
+  );
 }
 
 /** Removes the pheebs exporter table from a recorded Codex config, for the OTel cleanup: a

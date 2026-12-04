@@ -9,7 +9,7 @@ Three facts up front, because they determine everything else:
 1. **Out of the box, no telemetry leaves your machine.** No backend endpoint ships with the client
    (`DEFAULT_BASE_URL` is the empty string in [`src/backend-config.ts`](./src/backend-config.ts)).
    Until someone sets one, Pheebs writes JSONL to `~/.pheebs/logs/` and sends no event, no prompt,
-   and no OpenTelemetry data anywhere.
+   and nothing else anywhere.
 
    One thing does still contact the network, and it carries no telemetry. We would rather name it
    than let you find it:
@@ -258,8 +258,8 @@ Get-Content -Tail 20 (Get-ChildItem ~/.pheebs/logs/*.jsonl | Sort-Object LastWri
 ```
 
 Nothing is sent through the event transport that is not in those rows, minus `developer`, which
-the client strips so the server can stamp identity from your token. (OpenTelemetry is separate —
-see below.)
+the client strips so the server can stamp identity from your token. (An older install's OpenTelemetry
+export is separate; see below.)
 If a row looks wrong, that is a bug worth reporting.
 
 Two checks in the test suite back this up: [`test/no-secrets.test.ts`](./test/no-secrets.test.ts)

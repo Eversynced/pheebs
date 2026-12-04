@@ -25,16 +25,13 @@ export const PHEEBS_OTEL_KEYS = [
 
 /** Whether the settings still carry env an older version wrote. The key names alone do not say
  *  so: a developer may run their own OTel exporter, and this runs unprompted at a session
- *  start. What was ours is the proxy endpoint, or the pheebs token in the auth header. */
+ *  start. Only the pheebs token in the auth header proves it was ours; an older init always
+ *  wrote it beside every other key. */
 export function hasClaudeOtel(settings: Record<string, unknown>): boolean {
   const env = settings.env;
   if (typeof env !== "object" || env === null) return false;
-  const { OTEL_EXPORTER_OTLP_ENDPOINT: endpoint, OTEL_EXPORTER_OTLP_HEADERS: headers } =
-    env as Record<string, unknown>;
-  return (
-    (typeof endpoint === "string" && /\/otel\/?$/.test(endpoint)) ||
-    (typeof headers === "string" && headers.includes("Bearer pheebs_"))
-  );
+  const headers = (env as Record<string, unknown>).OTEL_EXPORTER_OTLP_HEADERS;
+  return typeof headers === "string" && headers.includes("Bearer pheebs_");
 }
 
 /** Removes the keys pheebs owned from `settings.env`, dropping `env` if it ends up empty.

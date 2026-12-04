@@ -1,9 +1,9 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { stripBom } from "./bom.js";
 import { resolveSettingsPath } from "./commands/path.js";
 import { AI_TOOLS } from "./hooks/definitions.js";
 import { listInstalls } from "./installs.js";
-import { legacyCodexPaths, stripLegacyCodexOtel } from "./legacy.js";
+import { legacyCodexPaths, replaceFileAtomically, stripLegacyCodexOtel } from "./legacy.js";
 import { stripClaudeOtelEnv } from "./otel.js";
 
 /**
@@ -44,6 +44,6 @@ function stripClaudeFile(path: string): void {
   try {
     const settings = JSON.parse(stripBom(readFileSync(path, "utf-8"))) as Record<string, unknown>;
     if (!stripClaudeOtelEnv(settings)) return;
-    writeFileSync(path, `${JSON.stringify(settings, null, 2)}\n`);
+    replaceFileAtomically(path, `${JSON.stringify(settings, null, 2)}\n`);
   } catch {}
 }

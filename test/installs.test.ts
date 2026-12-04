@@ -101,7 +101,7 @@ describe("installs registry", () => {
   });
 
   it("keeps a Cursor or Codex record from before their removal, for uninstall, and rejects entries a consumer would act on wrongly", async () => {
-    // The resync writes the token into `path`, and uninstall rewrites it in `tool`'s format,
+    // The OTel cleanup and uninstall both rewrite `path`, uninstall in `tool`'s format,
     // so a bad entry is not inert.
     writeRegistry([
       { tool: "claude-code", path: settingsFile("wrong-tool.json") },

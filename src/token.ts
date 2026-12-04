@@ -235,7 +235,8 @@ function within(iso: string | undefined, ms: number): boolean {
  * If the stored token is past its TTL, revalidate and rewrite the cache. Bounded: a backend
  * that gives no verdict keeps the cached id and is retried after RETRY_AFTER_MS. A token
  * stored offline has never been validated, so it is always stale and resolves its id on the
- * first answer. Returns true when the token was revoked and cleared. `force` skips the TTL and retry spacing, never the narrowing.
+ * first answer. Returns true when the token was revoked and cleared. `force` skips the TTL and
+ * retry spacing, never the narrowing.
  */
 export async function revalidateStoredTokenIfStale({ force = false } = {}): Promise<boolean> {
   // Without an endpoint there is no one to ask, and so no failed attempt to record.

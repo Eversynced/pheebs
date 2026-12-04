@@ -139,7 +139,7 @@ practice and signal means is defined in the [AI Proficiency Model](./docs/ai-pro
 
 ## Supported tools
 
-Claude Code only: 15 hook entries across 14 hook types, plus OpenTelemetry metrics.
+Claude Code only: 15 hook entries across 14 hook types.
 
 Claude Code is the only supported agent. `pheebs hook-cursor` and `pheebs hook-codex` are
 no-ops, so an old Cursor or Codex hook breaks nothing. `pheebs uninstall` clears it.
@@ -160,7 +160,7 @@ Pheebs is about interaction patterns, not surveillance.
 [`PRIVACY.md`](./PRIVACY.md) documents every field against the source.
 
 **By default, no telemetry leaves your machine.** No backend endpoint comes with the client, so a
-fresh install writes JSONL to `~/.pheebs/logs/` and sends no event, prompt, or OpenTelemetry data
+fresh install writes JSONL to `~/.pheebs/logs/` and sends no event or prompt
 anywhere. Sending requires setting an endpoint (`pheebs config set base-url <url>`) and a token.
 Two opt-in exceptions are named in [`PRIVACY.md`](./PRIVACY.md): a once-a-day update check, and
 `classify local`, which sends each Claude Code prompt to Anthropic through your own `claude -p`.
@@ -245,28 +245,21 @@ in one line rather than printing zeros.
 
 ### What `init` asks for
 
-`pheebs init` registers Claude Code hooks (and OpenTelemetry) in `.claude/settings.local.json` in
+`pheebs init` registers Claude Code hooks in `.claude/settings.local.json` in
 the current repo, and asks for:
 
 - **the backend endpoint**: blank by default. Leave it blank and Pheebs stays local-only: events
   are written to `~/.pheebs/logs/` and nothing leaves your machine. Set it to send events to a
   backend;
-- **your Pheebs API token**: provisions your developer identity and authenticates telemetry (get
+- **your Pheebs API token**: provisions your developer identity and authenticates what is sent (get
   one from an admin; you can skip and set it later with `pheebs config set token <token>`).
 
-Telemetry (both event ingest and OpenTelemetry) only leaves your machine once **both** an endpoint
-and a token are set.
+Events only leave your machine once **both** an endpoint and a token are set.
 
 ### Scope
 
 `init` is project-local by default, so instrumentation is opt-in per repo and your personal
 projects stay out of the data.
-
-When OpenTelemetry is on, the project file carries your token, so `init` adds it to the repo's
-`.git/info/exclude` (local and uncommitted, unlike `.gitignore`) and tells you, having checked with
-git that the entry took. Outside a repo it says nothing, since there is nothing to commit the token
-into. It warns instead when git would still commit the file: most often because the file is
-already tracked, which no ignore rule undoes.
 
 To instrument every repo on the machine instead:
 
@@ -322,7 +315,7 @@ local log still has those events.
 
 ### Uninstall
 
-Run `pheebs uninstall` before removing the package. It clears the hook entries and the exporter
+Run `pheebs uninstall` before removing the package. It clears the hook entries and any old exporter
 config from every scope and every repo `init` wrote to, using the paths recorded in
 `~/.pheebs/installs.json`.
 
@@ -473,9 +466,8 @@ or goes quiet, the flusher sums the transcript's tokens by model and queues a
 `session_token_usage` event. Nothing is configured in Claude Code for this.
 
 Older versions of `pheebs init` also pointed Claude Code's OpenTelemetry export at the backend's
-`/otel` proxy. That is gone. The old `env` entries are removed from a settings file the next time
-`pheebs init` rewrites it, when a session starts, on `pheebs uninstall`, and when you change or
-clear the endpoint or token. `--no-otel` is still accepted and does nothing.
+`/otel` proxy. That is gone, and the old settings are removed; see
+[`PRIVACY.md`](./PRIVACY.md#opentelemetry) for when.
 
 ## FAQ
 

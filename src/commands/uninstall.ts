@@ -32,7 +32,13 @@ export function removeFromJsonConfig(settingsPath: string): boolean {
   }
 
   const hooks = settings.hooks as Record<string, unknown[]> | undefined;
-  if (!hooks) return true;
+  if (!hooks) {
+    // Hooks removed by hand or by an earlier run can leave an older install's exporter config.
+    if (stripClaudeOtelEnv(settings)) {
+      writeFileSync(settingsPath, `${JSON.stringify(settings, null, 2)}\n`);
+    }
+    return true;
+  }
 
   const hookKeys = [
     ...new Set(getHookDefinitionsForTool(AI_TOOLS.CLAUDE_CODE).map((d) => d.hookKey)),

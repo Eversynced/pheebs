@@ -22,7 +22,7 @@ Both dimensions are measured by Pheebs from telemetry. How Pheebs detects profic
 
 # Layer 1: AI harness repertoire
 
-Computed over a trailing 4-week window, using a shared event vocabulary from Claude Code, a repo artifact scan, and native OpenTelemetry.
+Computed over a trailing 4-week window, using a shared event vocabulary from Claude Code, a repo artifact scan, and session transcripts (`session_token_usage`).
 
 ## The unit: a practice
 
