@@ -59,8 +59,11 @@ function stripClaudeFile(path: string): void {
     const text = `${JSON.stringify(settings, null, 2)}\n`;
     try {
       replaceFileAtomically(path, text);
-    } catch {
-      // A writable file in a directory we cannot add to: the rename route is closed, the file is not.
+    } catch (error) {
+      // A writable file in a directory we cannot add to: the rename route is closed, the file is
+      // not. Any other failure (a full disk) would truncate it, so that one is left alone.
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== "EACCES" && code !== "EPERM") return;
       writeFileSync(path, text);
     }
   } catch {}

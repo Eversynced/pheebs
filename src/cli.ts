@@ -74,6 +74,7 @@ if (REMOVED_HOOK_COMMANDS.includes(args[0])) {
   await new Promise<void>((resolve) => process.stdout.write("", () => resolve()));
   process.exit(process.exitCode ?? 0);
 } else if (args[0] === "init") {
+  // `--no-otel` does nothing now; it is listed so an old script stays non-interactive.
   const interactive =
     Boolean(process.stdin.isTTY) && !hasFlag("-p", "--project", "-g", "--global", "--no-otel");
 
