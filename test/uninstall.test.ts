@@ -24,7 +24,11 @@ describe("removeFromJsonConfig", () => {
       path,
       JSON.stringify({
         hooks,
-        env: { CLAUDE_CODE_ENABLE_TELEMETRY: "1", MY_VAR: "keep" },
+        env: {
+          CLAUDE_CODE_ENABLE_TELEMETRY: "1",
+          OTEL_EXPORTER_OTLP_ENDPOINT: "https://old.test/otel",
+          MY_VAR: "keep",
+        },
       }),
     );
 

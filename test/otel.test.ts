@@ -26,6 +26,23 @@ describe("stripClaudeOtelEnv", () => {
     expect(settings.env).toEqual({ MY_VAR: "keep" });
   });
 
+  it("leaves a developer's own OTel setup alone", () => {
+    const own = {
+      CLAUDE_CODE_ENABLE_TELEMETRY: "1",
+      OTEL_EXPORTER_OTLP_ENDPOINT: "https://collector.example/v1",
+      OTEL_EXPORTER_OTLP_HEADERS: "Authorization=Bearer their-key",
+    };
+    const settings: Record<string, unknown> = { env: { ...own } };
+
+    expect(stripClaudeOtelEnv(settings)).toBe(false);
+    expect(settings.env).toEqual(own);
+  });
+
+  it("does not throw on a null or non-object env", () => {
+    expect(stripClaudeOtelEnv({ env: null })).toBe(false);
+    expect(stripClaudeOtelEnv({ env: "x" })).toBe(false);
+  });
+
   it("reports false and leaves the settings alone when there is nothing to strip", () => {
     const settings: Record<string, unknown> = { env: { MY_VAR: "keep" }, hooks: {} };
 
@@ -39,6 +56,7 @@ describe("hasClaudeOtel", () => {
   it("is true only when a key pheebs wrote is present", () => {
     expect(hasClaudeOtel({ env: { ...OLD_ENV } })).toBe(true);
     expect(hasClaudeOtel({ env: { MY_VAR: "1" } })).toBe(false);
+    expect(hasClaudeOtel({ env: { CLAUDE_CODE_ENABLE_TELEMETRY: "1" } })).toBe(false);
     expect(hasClaudeOtel({})).toBe(false);
   });
 });
