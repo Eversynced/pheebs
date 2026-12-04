@@ -27,8 +27,23 @@ describe("openapi.yaml", () => {
     );
   });
 
+  it("marks /otel deprecated and optional, and says so in the contract doc", () => {
+    expect(spec).toContain('\n  version: "1.12.0"\n');
+    expect(spec).toMatch(
+      /\n {2}\/otel\/v1\/\{signal\}:\n {4}post:\n(?: {6}.*\n)*? {6}deprecated: true\n/,
+    );
+    expect(spec).toContain(
+      "Three routes are required: `/ingest`, `/validate-token` and `/classify-prompt`.",
+    );
+    const doc = readFileSync(
+      join(import.meta.dirname, "..", "docs", "backend-contract.md"),
+      "utf-8",
+    );
+    expect(doc).toContain("Contract 1.12.0 deprecates `/otel`");
+    expect(doc).toContain("## `/otel` (deprecated, optional)");
+  });
+
   it("carries the version that deprecated Cursor and Codex, and marks what they produced", () => {
-    expect(spec).toContain('\n  version: "1.11.0"\n');
     const deprecated = [
       "rule_attachment_count",
       "fast_mode",

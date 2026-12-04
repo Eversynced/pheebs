@@ -20,19 +20,18 @@ function helpText(manager: boolean): string {
 
 Commands:
   hook <event>          Handle a Claude Code hook (reads JSON from stdin)
-  init                  Register hooks + OTel (interactive in a terminal)
+  init                  Register hooks (interactive in a terminal)
   doctor                Verify hooks are registered (both scopes unless one is named)
   config <cmd>          Get/set settings — endpoint, token, auto-update, classify
   insights              Report on your own work, from the backend or else the local log
   scan                  Scan repo for AI-config artifacts
   flush                 Send queued events to the backend now
   update                Update pheebs to the latest npm release
-  uninstall             Remove pheebs hooks + OTel
+  uninstall             Remove pheebs hooks
 
 Options:
   -p, --project         Project-local scope: init writes it (default), doctor checks only it
   -g, --global          User-level scope: applies to every repo
-  --no-otel             Skip OpenTelemetry configuration (init)
   --days <n>            Window for insights, 1 to 365 (default: the backend's)
   --local               Report from the local log, even with a backend set
   --json                Print the raw insights payload, unchanged${
@@ -83,9 +82,8 @@ if (REMOVED_HOOK_COMMANDS.includes(args[0])) {
     await runInitInteractive();
   } else {
     const project = !hasFlag("-g", "--global");
-    const otel = !hasFlag("--no-otel");
     const { runInit } = await import("./commands/init.js");
-    await runInit({ project, otel });
+    await runInit({ project });
   }
 } else if (args[0] === "doctor") {
   // Unflagged, doctor looks at both scopes: either one is a real install, and only the check

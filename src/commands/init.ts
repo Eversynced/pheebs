@@ -11,17 +11,8 @@ import {
   select,
   text,
 } from "@clack/prompts";
-import {
-  baseUrl,
-  ensureConfig,
-  hasBackend,
-  isHttpUrl,
-  readConfig,
-  writeConfig,
-} from "../backend-config.js";
+import { baseUrl, ensureConfig, isHttpUrl, readConfig, writeConfig } from "../backend-config.js";
 import { stripBom } from "../bom.js";
-import { getDeveloperHandle } from "../developer-id.js";
-import { protectToken } from "../git-exclude.js";
 import {
   AI_TOOLS,
   buildHooksConfig,
@@ -30,8 +21,7 @@ import {
   TOOL_LABELS,
 } from "../hooks/definitions.js";
 import { recordInstall } from "../installs.js";
-import { syncClaudeOtelEnv } from "../otel.js";
-import { restrictToOwner } from "../pheebs-store.js";
+import { stripClaudeOtelEnv } from "../otel.js";
 import { setToken } from "../token.js";
 import { resolveSettingsPath } from "./path.js";
 
@@ -40,10 +30,9 @@ type InitResult = {
   hookTypeCount: number;
   settingsPath: string;
   level: string;
-  otel?: "wrote" | "removed";
 };
 
-function applyInitTo(settingsPath: string, level: string, otelEnabled: boolean): InitResult {
+function applyInitTo(settingsPath: string, level: string): InitResult {
   const definitions = getHookDefinitionsForTool(AI_TOOLS.CLAUDE_CODE);
   const hookKeys = [...new Set(definitions.map((d) => d.hookKey))];
 
@@ -72,31 +61,23 @@ function applyInitTo(settingsPath: string, level: string, otelEnabled: boolean):
 
   settings.hooks = existingHooks;
 
-  const developerHandle = getDeveloperHandle();
-  const otelWritten = syncClaudeOtelEnv(settings, otelEnabled, developerHandle);
+  // Re-running init on an install from an older version is the one place the developer asks
+  // for this file to be rewritten, so it also drops the exporter config that version wrote.
+  stripClaudeOtelEnv(settings);
 
   writeFileSync(settingsPath, `${JSON.stringify(settings, null, 2)}\n`);
-  if (otelWritten) restrictToOwner(settingsPath);
 
   return {
     definitionCount: definitions.length,
     hookTypeCount: hookKeys.length,
     settingsPath,
     level,
-    otel: otelWritten ? "wrote" : "removed",
   };
 }
 
-export function applyInit(project: boolean, otelEnabled: boolean): InitResult {
+export function applyInit(project: boolean): InitResult {
   const { path: settingsPath, level } = resolveSettingsPath(project);
-  return applyInitTo(settingsPath, level, otelEnabled);
-}
-
-/** Why an OTel setup the developer asked for still wrote nothing. Both gates matter: the
- *  endpoint is where the export goes, the token is what authenticates it. */
-function otelInactiveReason(): string {
-  const missing = !hasBackend() ? "no backend endpoint is set" : "no token is set";
-  return `OTel is enabled but ${missing}, so it stays inactive until that is configured.`;
+  return applyInitTo(settingsPath, level);
 }
 
 /** A user-level install keeps firing alongside a project-local one, doubling every event, so
@@ -121,9 +102,7 @@ export function hasUserLevelInstall(): boolean {
   );
 }
 
-export async function runInit(options?: { project?: boolean; otel?: boolean }): Promise<void> {
-  const otelEnabled = options?.otel ?? true;
-
+export async function runInit(options?: { project?: boolean }): Promise<void> {
   // Materialize config.json so settings are visible and hand-editable after a non-interactive init.
   ensureConfig();
 
@@ -136,22 +115,12 @@ export async function runInit(options?: { project?: boolean; otel?: boolean }): 
     );
   }
 
-  const result = applyInit(project, otelEnabled);
+  const result = applyInit(project);
   recordInstall(AI_TOOLS.CLAUDE_CODE, result.settingsPath);
 
   console.log(
     `pheebs: wrote ${result.definitionCount} hook entries across ${result.hookTypeCount} hook types to ${result.settingsPath} (${result.level})`,
   );
-  if (result.otel !== undefined) {
-    console.log(`pheebs: ${result.otel} OTel config in ${result.settingsPath}`);
-  }
-  if (otelEnabled && result.otel === "removed") {
-    console.warn(`pheebs: ${otelInactiveReason()}`);
-  }
-
-  if (result.otel === "wrote") {
-    protectToken(result.settingsPath, (message) => console.warn(`pheebs: ${message}`));
-  }
 
   const { runArtifactScan } = await import("../scanner.js");
   runArtifactScan(AI_TOOLS.CLAUDE_CODE);
@@ -193,7 +162,7 @@ export async function runInitInteractive(): Promise<void> {
     ensureConfig();
   }
 
-  // Token — provisions identity and authenticates OTel. Optional; can be set later.
+  // Token — provisions identity and authenticates the backend. Optional; can be set later.
   const token = await password({
     message: "Pheebs API token (leave blank to skip)",
     validate: (value) => {
@@ -207,13 +176,6 @@ export async function runInitInteractive(): Promise<void> {
     else log.success(`pheebs: ${outcome.message}`);
   }
 
-  const otelAnswer = await confirm({
-    message: "Enable OpenTelemetry (metrics & traces, exported via the Pheebs backend)?",
-    initialValue: true,
-  });
-  if (isCancel(otelAnswer)) return cancel("Aborted, nothing was changed.");
-  const otelEnabled = otelAnswer;
-
   if (scope && hasUserLevelInstall()) {
     const remove = await confirm({
       message: "pheebs is also installed user-level, so every event fires twice. Remove it?",
@@ -226,18 +188,11 @@ export async function runInitInteractive(): Promise<void> {
     }
   }
 
-  const result = applyInit(scope, otelEnabled);
+  const result = applyInit(scope);
   recordInstall(AI_TOOLS.CLAUDE_CODE, result.settingsPath);
   log.success(
-    `${TOOL_LABELS[AI_TOOLS.CLAUDE_CODE]}: ${result.definitionCount} hooks across ${result.hookTypeCount} types → ${result.settingsPath} (${result.level}, OTel ${result.otel})`,
+    `${TOOL_LABELS[AI_TOOLS.CLAUDE_CODE]}: ${result.definitionCount} hooks across ${result.hookTypeCount} types → ${result.settingsPath} (${result.level})`,
   );
-
-  if (otelEnabled && result.otel !== "wrote") {
-    log.warn(otelInactiveReason());
-  }
-  if (result.otel === "wrote") {
-    protectToken(result.settingsPath, (message) => log.warn(message));
-  }
 
   outro("Done ✓");
 }

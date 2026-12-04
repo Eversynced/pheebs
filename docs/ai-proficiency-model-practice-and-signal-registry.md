@@ -26,7 +26,7 @@ IDs are stable keys for dashboards, queries, and tickets. Prose and the model do
 
 Every practice ships with:
 
-- **Detector:** the exact event, scan field, or OTel expression that fires on it.
+- **Detector:** the exact event, scan field, or transcript field that fires on it.
 - **Harness availability:** whether the feature exists on Claude Code, Cursor, Codex. n/a cells leave the engineer's coverage denominator. Cursor and Codex are harnesses the client no longer captures, so their columns grade only rows an older client captured; nothing new is detected for them.
 - **Detector confidence per harness:** 🟢 is deterministic. 🟡 has known false negatives.
 - **Role:** one of `Anchor` (drives the competency's state), `Stat` (adds detail and counts toward coverage only), `Pattern` (a stat whose detector is an event sequence), or `Team stat` (aggregated org-wide, outside the coverage index) — as defined in the [model](ai-proficiency-model.md). A cell may add a short qualifier (e.g. `Anchor where applicable`, `Stat, feeds TS3`).
@@ -38,7 +38,7 @@ Every practice ships with:
 
 | ID | Practice | Detector | CC | Cursor | Codex | Role | Status |
 | :-- | :-- | :-- | :-- | :-- | :-- | :-- | :-- |
-| MD1 | Multi-model use, 2+ distinct models in window; a model's context, date, effort-tier (`-low` to `-xhigh`, `-fast`), `-mxfp8` and Cursor `cursor-` spellings count as one, and `default` and `unknown` count as none; a window with no model on any event reads Insufficient data, not Unobserved | `model_switched.from_model`/`to_model`, counting only `switch_source` in `command`/`picker`/`sdk` so a fallback or a resume restore is not read as a choice (CC) — only `command` has been observed emitted, the rest of that domain is vendor-documented but unobserved, so the filter is a precaution against behaviour we have not driven; `session_started.model` + OTel tokens-by-model (CC, Codex); the subagent's model, from the Agent call's `resolvedModel` on `tool_use_completed.subagent_model` (CC, since `SubagentStart` carries none and `SessionStart` often has no `model`), every subagent's model counts, so MD1 means models used, not models picked; Cursor's `subagent_spawned.subagent_model` is captured but not yet counted, pending a payload check; per-event `model` field (Cursor, Codex) — see the [ledger](./spike-findings-ledger.md) | 🟢 | 🟢 selection-level | 🟢 | Anchor | Live |
+| MD1 | Multi-model use, 2+ distinct models in window; a model's context, date, effort-tier (`-low` to `-xhigh`, `-fast`), `-mxfp8` and Cursor `cursor-` spellings count as one, and `default` and `unknown` count as none; a window with no model on any event reads Insufficient data, not Unobserved | `model_switched.from_model`/`to_model`, counting only `switch_source` in `command`/`picker`/`sdk` so a fallback or a resume restore is not read as a choice (CC) — only `command` has been observed emitted, the rest of that domain is vendor-documented but unobserved, so the filter is a precaution against behaviour we have not driven; `session_started.model` + `session_token_usage.model`, the transcript's tokens by model (CC); the subagent's model, from the Agent call's `resolvedModel` on `tool_use_completed.subagent_model` (CC, since `SubagentStart` carries none and `SessionStart` often has no `model`), every subagent's model counts, so MD1 means models used, not models picked; Cursor's `subagent_spawned.subagent_model` is captured but not yet counted, pending a payload check; per-event `model` field (Cursor, Codex) — see the [ledger](./spike-findings-ledger.md) | 🟢 | 🟢 selection-level | 🟢 | Anchor | Live |
 | MD2 | Multi-harness use, 2+ `ai_tool` values | Every event carries `ai_tool` | n/a | n/a | n/a | Stat | Out of scope since 2026-11-27: Pheebs captures Claude Code only, so a second harness is never observed. Not observing other tools is a scope choice, not a harness limit. The ID stays so old references resolve. |
 | MD3 | Effort variation, 2+ distinct `effort` values | Per-event `effort` (CC); **preferred** on Cursor: `model_params` entries (`{id, value}`, ids `effort` and the undocumented `fast`) on `session_started` / `prompt_submitted` / `turn_ended`, **not** the tool events the vendor doc names; fallback where `model_params` is absent: the effort-suffixed slug on `session_started.model` | 🟢 | 🟢 via `model_params` on the **GUI**; **CLI emits none of it**, so the slug-suffix fallback is what a CLI session gives | n/a | Stat | Live |
 | MD4 | Plan-mode use | `permission_mode = plan` segments | 🟢 | n/a to hooks today | n/a, `permission_mode` never reports `plan` | Stat | Live (CC only) |
@@ -112,7 +112,7 @@ untested** and the detector cannot yet claim attachment counts or tell the two t
 wild. The cell therefore reads *not yet countable, observed once, GUI only* instead of *pending*,
 and must not be read as a live attachment detector.
 
-One caveat: Cursor reads model *selection*. Auto mode counts as one value, and the models auto routes to stay invisible there since Cursor has no OTel. CC and Codex catch actual usage through tokens-by-model.
+One caveat: a log line from Cursor reads model *selection*. Auto mode counts as one value, and the models auto routes to stay invisible there. CC catches actual usage through `session_token_usage` tokens-by-model, read from the transcript.
 
 ### Artifacts (AR)
 

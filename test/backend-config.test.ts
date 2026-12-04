@@ -22,7 +22,6 @@ const {
   ensureConfig,
   ingestUrl,
   validateUrl,
-  otelBaseUrl,
   classifyPromptUrl,
 } = await import("../src/backend-config.js");
 
@@ -103,7 +102,6 @@ describe("route builders", () => {
     withConfig({ baseUrl: "https://api.test" });
     expect(ingestUrl()).toBe("https://api.test/ingest");
     expect(validateUrl()).toBe("https://api.test/validate-token");
-    expect(otelBaseUrl()).toBe("https://api.test/otel");
     expect(classifyPromptUrl()).toBe("https://api.test/classify-prompt");
   });
 });

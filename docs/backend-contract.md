@@ -1,8 +1,8 @@
 # Backend contract
 
 Pheebs is backend-agnostic: the client holds a base URL and a per-developer token, nothing else.
-Anything that answers the four required routes is a Pheebs backend. Three more are optional:
-`/ingest/batch`, which takes queued events in bulk, and two read by `pheebs insights`:
+Anything that answers the three required routes is a Pheebs backend. Four more are optional:
+`/ingest/batch`, which takes queued events in bulk, `/otel`, which is deprecated, and two read by `pheebs insights`:
 `/insights`, the engineer's own report, and `/insights/team`, the same model across a team for a
 manager.
 
@@ -21,7 +21,7 @@ Read it before implementing, because three of these are easy to get backwards.
 | `POST /ingest/batch` | `Bearer <token>` | No, sent from a background process. Optional |
 | `POST /validate-token` | none | Yes, at token-set time |
 | `POST /classify-prompt` | `Bearer <token>` | Yes, ~2.5s budget |
-| `POST /otel/v1/{traces,metrics,logs}` | `Bearer <token>` | No |
+| `POST /otel/v1/{traces,metrics,logs}` | `Bearer <token>` | No. Deprecated, optional |
 | `GET /insights` | `Bearer <token>` | Optional, read by `pheebs insights` |
 | `GET /insights/team` | `Bearer <token>`, manager | Optional, read by `pheebs insights --team` |
 
@@ -119,6 +119,10 @@ before the upgrade is still sent:
 A backend written for 1.10.0 needs no change, and one that validates strictly should keep
 accepting these. The repo scan is unchanged, so `artifact_type` keeps `codex_skills` and
 `cursor_commands`: they describe files in a repository, not the agent in use.
+
+Contract 1.12.0 deprecates `/otel`. The client no longer configures Claude Code's exporter and
+removes the config an older version wrote, so a backend written for 1.11.0 needs no change. The
+route stays valid for the clients that still export, and it is no longer required.
 
 ## `/ingest/batch` (optional)
 
@@ -237,9 +241,15 @@ Absence is not `n/a`. A field missing because the classifier degraded and a fiel
 because the prompt was not a task are different facts, and a backend that collapses them will
 report scope coverage it does not have.
 
-## `/otel`
+## `/otel` (deprecated, optional)
 
-An OTLP/HTTP passthrough. The client configures the agent's native OpenTelemetry exporter to point
+Contract 1.12.0 deprecates this route. The client no longer configures the agent's exporter, and
+an older client removes the config it wrote the next time it runs. Token usage and the model per
+message come from `session_token_usage`, read from the session transcript. A client older than
+that keeps exporting until it updates, so a backend can stop serving the route once it no longer
+needs those exports; the clients that still send are the only ones affected.
+
+An OTLP/HTTP passthrough. An older client configured the agent's native OpenTelemetry exporter to point
 here with the Pheebs token as the bearer, and the proxy swaps in the real upstream credential
 before forwarding.
 

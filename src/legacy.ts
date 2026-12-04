@@ -117,9 +117,9 @@ function writeLegacyConfig(tool: LegacyTool, path: string, config: Record<string
   }
 }
 
-/** Removes the pheebs exporter table from a recorded Codex config, for the token resync: a
- *  rotated or revoked token would otherwise keep exporting from a tool pheebs no longer manages.
- *  Silent on a bad file, because the resync runs inside a session's hook. */
+/** Removes the pheebs exporter table from a recorded Codex config, for the OTel cleanup: a
+ *  token left in it would otherwise keep exporting from a tool pheebs no longer manages.
+ *  Silent on a bad file, because the cleanup runs inside a session's hook. */
 export function stripLegacyCodexOtel(path: string): void {
   if (!existsSync(path)) return;
   const config = readLegacyConfig("codex", path, true);

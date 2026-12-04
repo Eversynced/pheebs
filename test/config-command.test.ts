@@ -26,9 +26,9 @@ vi.mock("../src/token.js", () => ({
   tokenLast4: (t: string) => t.slice(-4),
 }));
 
-const resyncMock = vi.fn();
-vi.mock("../src/otel-resync.js", () => ({
-  resyncOtelConfigs: () => resyncMock(),
+const stripMock = vi.fn();
+vi.mock("../src/otel-cleanup.js", () => ({
+  stripOtelConfigs: () => stripMock(),
 }));
 
 const canRunClaudeMock = vi.fn();
@@ -46,7 +46,7 @@ const { runConfig } = await import("../src/commands/config.js");
 let config: object;
 let logs: string[];
 
-// `config set base-url` also re-syncs the agents' OTel config, so more than one file is
+// `config set base-url` also strips old OTel config from the agents, so more than one file is
 // written; pick the pheebs config rather than whichever write happened to land last.
 function written(): Record<string, unknown> {
   const call = [...writeFileSyncMock.mock.calls]
@@ -160,10 +160,10 @@ describe("config set", () => {
 
   it("says so when switching to local finds the token revoked, and pulls it from OTel", async () => {
     revalidateMock.mockResolvedValue(true);
-    resyncMock.mockReset();
+    stripMock.mockReset();
     await runConfig(["set", "classify", "local"]);
     expect(logs.join("\n")).toContain("revoked");
-    expect(resyncMock).toHaveBeenCalledOnce();
+    expect(stripMock).toHaveBeenCalledOnce();
   });
 
   it("rejects local for a toggle that has no local mode", async () => {

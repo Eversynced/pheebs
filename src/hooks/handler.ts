@@ -5,7 +5,7 @@ import { classifyPrompt } from "../classify.js";
 import { getConfig } from "../config.js";
 import { getDeveloperHandle } from "../developer-id.js";
 import { appendLogEntry } from "../logger.js";
-import { resyncOtelConfigs } from "../otel-resync.js";
+import { stripOtelConfigs } from "../otel-cleanup.js";
 import { endpointKey } from "../outbox.js";
 import { runArtifactScan } from "../scanner.js";
 import { readStoredToken, revalidateStoredTokenIfStale } from "../token.js";
@@ -446,7 +446,12 @@ export async function handleHookEvent(
     // After the write, so a slow backend never holds back the durable copy. The token file is
     // machine-wide, so what this resolves also reaches sessions already running.
     try {
-      if (await revalidateStoredTokenIfStale()) resyncOtelConfigs();
+      await revalidateStoredTokenIfStale();
+    } catch {}
+    // An install made before usage came from transcripts still exports with the token. Nothing
+    // else reaches it once the developer has updated, so each session start sweeps it away.
+    try {
+      stripOtelConfigs();
     } catch {}
   }
 }
