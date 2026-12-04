@@ -274,7 +274,7 @@ To instrument every repo on the machine instead:
 pheebs init --global
 ```
 
-That writes `~/.claude/settings.json`. Pick one: Claude Code merges both files, so keeping a
+That writes `~/.claude/settings.json`, or `settings.json` under `$CLAUDE_CONFIG_DIR` when that is set. Pick one: Claude Code merges both files, so keeping a
 user-level and a project-local install side by side fires every hook twice. `init` warns when it
 finds both, and `doctor` checks both scopes and fails on a double install.
 

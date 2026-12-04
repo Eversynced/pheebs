@@ -1,6 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { claudeConfigDir } from "./commands/path.js";
 import type { SessionRecord } from "./usage-types.js";
 
 // The hook never stores a transcript's path, so the flusher finds the file from the session id.
@@ -17,7 +18,7 @@ export interface LocateOptions {
 }
 
 function claudeConfigDirs(home: string, env: NodeJS.ProcessEnv): string[] {
-  const dirs = [env.CLAUDE_CONFIG_DIR, join(home, ".claude")];
+  const dirs = [claudeConfigDir(env, home), join(home, ".claude")];
   try {
     for (const name of readdirSync(home)) {
       if (name.startsWith(".claude-")) dirs.push(join(home, name));

@@ -523,6 +523,70 @@ describe("init and doctor scope", () => {
   });
 });
 
+// Claude Code keeps its user settings under CLAUDE_CONFIG_DIR when it is set, so a developer with
+// a second account is only reached if the commands follow the same variable.
+describe("CLAUDE_CONFIG_DIR", () => {
+  let home: string;
+  let cwd: string;
+  let configDir: string;
+
+  const run = (...args: string[]) =>
+    runIn(cwd, home, args, {
+      path: join(home, "no-bin"),
+      extraEnv: { CLAUDE_CONFIG_DIR: configDir },
+    });
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), "pheebs-home-"));
+    cwd = mkdtempSync(join(tmpdir(), "pheebs-cwd-"));
+    configDir = join(home, ".claude-other");
+    mkdirSync(configDir, { recursive: true });
+  });
+
+  afterEach(() => {
+    rmSync(home, { recursive: true, force: true });
+    rmSync(cwd, { recursive: true, force: true });
+  });
+
+  it("init --global writes there and leaves ~/.claude alone", () => {
+    run("init", "--global", "--no-otel");
+
+    expect(existsSync(join(configDir, "settings.json"))).toBe(true);
+    expect(existsSync(join(home, ".claude", "settings.json"))).toBe(false);
+  });
+
+  it("doctor --global finds the install", () => {
+    run("init", "--global", "--no-otel");
+    const result = run("doctor", "--global");
+
+    expect(result.stdout).toContain(join(configDir, "settings.json"));
+    expect(result.stdout).not.toContain("not found");
+  });
+
+  it("uninstall clears it", () => {
+    run("init", "--global", "--no-otel");
+    run("uninstall");
+
+    expect(readFileSync(join(configDir, "settings.json"), "utf-8")).not.toContain("pheebs hook");
+  });
+
+  it("warns about the doubled install when the project copy sits beside it", () => {
+    run("init", "--global", "--no-otel");
+    const result = run("init", "--no-otel");
+
+    expect(result.stderr).toContain(join(configDir, "settings.json"));
+  });
+
+  it("falls back to ~/.claude when the variable is empty, as Claude Code does", () => {
+    runIn(cwd, home, ["init", "--global", "--no-otel"], {
+      path: join(home, "no-bin"),
+      extraEnv: { CLAUDE_CONFIG_DIR: "" },
+    });
+
+    expect(existsSync(join(home, ".claude", "settings.json"))).toBe(true);
+  });
+});
+
 describe("init from $HOME", () => {
   let home: string;
 
