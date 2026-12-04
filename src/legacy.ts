@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
 import { stripBom } from "./bom.js";
 import { isPheebsEntry } from "./hooks/definitions.js";
+import { PHEEBS_BEARER } from "./otel.js";
 import { replaceFileAtomically } from "./pheebs-store.js";
 
 /**
@@ -59,7 +60,7 @@ function stripPheebsHooks(hooks: Record<string, unknown>): number {
  *  carries a pheebs token is ours to remove: the developer may have an `[otel]` of their own.
  *  `config set token` only accepts `pheebs_` tokens, so the prefix is how a token of ours shows. */
 function stripCodexOtel(config: Record<string, unknown>): boolean {
-  if (!JSON.stringify(config.otel ?? null).includes("Bearer pheebs_")) return false;
+  if (!JSON.stringify(config.otel ?? null).includes(PHEEBS_BEARER)) return false;
   delete config.otel;
   // The old exporter setup also switched `[analytics] enabled` on, which Codex needs to export.
   const analytics = config.analytics;
@@ -104,6 +105,8 @@ function writeLegacyConfig(tool: LegacyTool, path: string, config: Record<string
  *  Silent on a bad file, because the cleanup runs inside a session's hook. */
 export function stripLegacyCodexOtel(path: string): void {
   if (!existsSync(path)) return;
+  // Parsing and rewriting drops the developer's comments, and this runs at each session start.
+  if (!readFileSync(path, "utf-8").includes(PHEEBS_BEARER)) return;
   const config = readLegacyConfig("codex", path, true);
   if (config && stripCodexOtel(config)) writeLegacyConfig("codex", path, config);
 }

@@ -24,11 +24,8 @@ Three facts up front, because they determine everything else:
    gated on consent (or, in local mode, sent only to your own Claude Code login), disableable, and
    described in full below. Everything else is derived
    locally and sent as a short tag.
-3. **An older install may have a second data channel, and it is not this file's JSONL.** Versions
-   before the transcript reader had `pheebs init` configure OpenTelemetry, so your *agent*
-   exported its own traces, metrics, and logs through the backend's `/otel` proxy. Current
-   versions do not write that config and remove what an older one wrote. See
-   [OpenTelemetry](#opentelemetry) below.
+3. **An older install may have a second data channel**: its agent's own OpenTelemetry export.
+   Current versions remove it; see [OpenTelemetry](#opentelemetry) below.
 
 ## What a row looks like
 

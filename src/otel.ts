@@ -2,7 +2,12 @@
 // the backend's /otel proxy with the pheebs token in the headers. Usage now comes from session
 // transcripts, so nothing writes this any more; what is left is removing it from installs
 // that still carry it. Delete this and `otel-cleanup.ts` once no supported client version
-// can have written it.
+// can have written it. `classify-local.ts` still reads `PHEEBS_OTEL_KEYS`, so move that list
+// there first.
+
+// An older init always wrote the pheebs token into the auth header, and `config set token`
+// only accepts `pheebs_` tokens: the one sign a block of env was ours.
+export const PHEEBS_BEARER = "Bearer pheebs_";
 
 // Env keys the older versions owned. Removal is by name, so env the developer set stays,
 // but only once `hasClaudeOtel` confirms the block is ours.
@@ -27,7 +32,7 @@ function hasClaudeOtel(settings: Record<string, unknown>): boolean {
   const env = settings.env;
   if (typeof env !== "object" || env === null) return false;
   const headers = (env as Record<string, unknown>).OTEL_EXPORTER_OTLP_HEADERS;
-  return typeof headers === "string" && headers.includes("Bearer pheebs_");
+  return typeof headers === "string" && headers.includes(PHEEBS_BEARER);
 }
 
 /** Removes the keys pheebs owned from `settings.env`, dropping `env` if it ends up empty.

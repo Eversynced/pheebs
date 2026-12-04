@@ -29,8 +29,8 @@ export interface InstallRecord {
 
 const TOOLS = new Set<string>([...Object.values(AI_TOOLS), ...LEGACY_TOOLS]);
 
-/** `tool` is checked against the real set because the consumers act on it: the resync writes
- *  the token into the path, and `uninstall` rewrites it in that tool's format. */
+/** `tool` is checked against the real set because the consumers act on it: the OTel cleanup
+ *  and `uninstall` both rewrite the path, `uninstall` in that tool's format. */
 function isRecord(entry: unknown): entry is InstallRecord {
   if (typeof entry !== "object" || entry === null) return false;
   const { tool, path } = entry as InstallRecord;

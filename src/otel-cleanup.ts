@@ -4,7 +4,7 @@ import { resolveSettingsPath } from "./commands/path.js";
 import { AI_TOOLS } from "./hooks/definitions.js";
 import { listInstalls } from "./installs.js";
 import { legacyCodexPaths, stripLegacyCodexOtel } from "./legacy.js";
-import { stripClaudeOtelEnv } from "./otel.js";
+import { PHEEBS_BEARER, stripClaudeOtelEnv } from "./otel.js";
 import { replaceFileAtomically } from "./pheebs-store.js";
 
 /**
@@ -20,11 +20,10 @@ import { replaceFileAtomically } from "./pheebs-store.js";
  */
 export function stripOtelConfigs(): void {
   const targets = new Set<string>([
-    resolveSettingsPath(false).path,
-    resolveSettingsPath(true).path,
+    ...derivedPaths(() => [resolveSettingsPath(false).path]),
+    ...derivedPaths(() => [resolveSettingsPath(true).path]),
   ]);
-
-  const legacyCodex = new Set(legacyCodexPaths());
+  const legacyCodex = new Set(derivedPaths(legacyCodexPaths));
 
   for (const { tool, path } of listInstalls()) {
     if (tool === AI_TOOLS.CLAUDE_CODE) targets.add(path);
@@ -40,11 +39,21 @@ export function stripOtelConfigs(): void {
   for (const path of targets) stripClaudeFile(path);
 }
 
+/** The project and Codex paths read the working directory, which can be gone; the rest must
+ *  still be reached, and the callers must not see a throw. */
+function derivedPaths(find: () => string[]): string[] {
+  try {
+    return find();
+  } catch {
+    return [];
+  }
+}
+
 function stripClaudeFile(path: string): void {
   try {
     const raw = stripBom(readFileSync(path, "utf-8"));
     // Nearly every file has none of it, and this runs at each session start: skip the parse.
-    if (!raw.includes("Bearer pheebs_")) return;
+    if (!raw.includes(PHEEBS_BEARER)) return;
     const settings = JSON.parse(raw) as Record<string, unknown>;
     if (!stripClaudeOtelEnv(settings)) return;
     const text = `${JSON.stringify(settings, null, 2)}\n`;
