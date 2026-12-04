@@ -1,7 +1,9 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { claudeConfigDir, resolveSettingsPath, userSettingsPaths } from "../src/commands/path.js";
+import { buildHooksConfig } from "../src/hooks/definitions.js";
 
 describe("resolveSettingsPath", () => {
   it("resolves the user-level path under the home directory", () => {
@@ -54,13 +56,23 @@ describe("resolveSettingsPath with CLAUDE_CONFIG_DIR", () => {
     );
   });
 
-  it("lists ~/.claude after the active file so an older install is still reached", () => {
-    const dir = join(tmpdir(), "other");
-    vi.stubEnv("CLAUDE_CONFIG_DIR", dir);
-    expect(userSettingsPaths()).toEqual([
-      join(dir, "settings.json"),
-      join(homedir(), ".claude", "settings.json"),
-    ]);
+  it("lists ~/.claude after the active file only when it holds a pheebs hook", () => {
+    const home = mkdtempSync(join(tmpdir(), "pheebs-path-"));
+    const active = join(tmpdir(), "other", "settings.json");
+    const fallback = join(home, ".claude", "settings.json");
+    vi.stubEnv("HOME", home);
+    vi.stubEnv("USERPROFILE", home);
+    vi.stubEnv("CLAUDE_CONFIG_DIR", dirname(active));
+    mkdirSync(dirname(fallback), { recursive: true });
+    writeFileSync(
+      fallback,
+      JSON.stringify({ hooks: { Stop: [{ hooks: [{ command: "foreign" }] }] } }),
+    );
+    expect(userSettingsPaths()).toEqual([active]);
+
+    writeFileSync(fallback, JSON.stringify({ hooks: buildHooksConfig() }));
+    expect(userSettingsPaths()).toEqual([active, fallback]);
+    rmSync(home, { recursive: true, force: true });
   });
 
   it("lists one file when the variable is unset", () => {

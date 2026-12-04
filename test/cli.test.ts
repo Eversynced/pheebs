@@ -589,6 +589,20 @@ describe("CLAUDE_CONFIG_DIR", () => {
     expect(readFileSync(settingsPath, "utf-8")).not.toContain("pheebs hook");
   });
 
+  it("leaves another account's ~/.claude alone when it holds no pheebs hook", () => {
+    const foreign = join(home, ".claude", "settings.json");
+    mkdirSync(join(home, ".claude"), { recursive: true });
+    const original = JSON.stringify({
+      hooks: { Stop: [{ hooks: [{ command: "foreign" }] }] },
+      env: { OTEL_EXPORTER_OTLP_ENDPOINT: "https://mine.invalid" },
+    });
+    writeFileSync(foreign, original);
+
+    run("uninstall");
+
+    expect(readFileSync(foreign, "utf-8")).toBe(original);
+  });
+
   it("falls back to ~/.claude when the variable is empty, as Claude Code does", () => {
     runIn(cwd, home, ["init", "--global", "--no-otel"], {
       path: join(home, "no-bin"),
