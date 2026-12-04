@@ -443,15 +443,16 @@ export async function handleHookEvent(
     ensureConfig();
     runArtifactScan(tool, sessionId, developerHandle);
     maybeAutoUpdate();
+    // An install made before usage came from transcripts still exports with the token. Nothing
+    // else reaches it once the developer has updated, so each session start sweeps it away. First,
+    // because the revalidation below can run to its timeout and the agent may stop waiting then.
+    try {
+      stripOtelConfigs();
+    } catch {}
     // After the write, so a slow backend never holds back the durable copy. The token file is
     // machine-wide, so what this resolves also reaches sessions already running.
     try {
       await revalidateStoredTokenIfStale();
-    } catch {}
-    // An install made before usage came from transcripts still exports with the token. Nothing
-    // else reaches it once the developer has updated, so each session start sweeps it away.
-    try {
-      stripOtelConfigs();
     } catch {}
   }
 }

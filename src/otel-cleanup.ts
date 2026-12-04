@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { stripBom } from "./bom.js";
 import { resolveSettingsPath } from "./commands/path.js";
 import { AI_TOOLS } from "./hooks/definitions.js";
@@ -44,6 +44,12 @@ function stripClaudeFile(path: string): void {
   try {
     const settings = JSON.parse(stripBom(readFileSync(path, "utf-8"))) as Record<string, unknown>;
     if (!stripClaudeOtelEnv(settings)) return;
-    replaceFileAtomically(path, `${JSON.stringify(settings, null, 2)}\n`);
+    const text = `${JSON.stringify(settings, null, 2)}\n`;
+    try {
+      replaceFileAtomically(path, text);
+    } catch {
+      // A writable file in a directory we cannot add to: the rename route is closed, the file is not.
+      writeFileSync(path, text);
+    }
   } catch {}
 }
