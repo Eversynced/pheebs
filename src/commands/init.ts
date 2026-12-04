@@ -162,7 +162,7 @@ export async function runInitInteractive(): Promise<void> {
     ensureConfig();
   }
 
-  // Token — provisions identity and authenticates the backend. Optional; can be set later.
+  // Token: provisions identity and authenticates the backend. Optional; can be set later.
   const token = await password({
     message: "Pheebs API token (leave blank to skip)",
     validate: (value) => {
