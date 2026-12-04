@@ -1,7 +1,7 @@
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
-import { claudeConfigDir, resolveSettingsPath } from "../src/commands/path.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { claudeConfigDir, resolveSettingsPath, userSettingsPaths } from "../src/commands/path.js";
 
 describe("resolveSettingsPath", () => {
   it("resolves the user-level path under the home directory", () => {
@@ -41,6 +41,10 @@ describe("claudeConfigDir", () => {
 });
 
 describe("resolveSettingsPath with CLAUDE_CONFIG_DIR", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("puts the user-level file there and leaves the project level alone", () => {
     const dir = join(tmpdir(), "other");
     vi.stubEnv("CLAUDE_CONFIG_DIR", dir);
@@ -48,6 +52,18 @@ describe("resolveSettingsPath with CLAUDE_CONFIG_DIR", () => {
     expect(resolveSettingsPath(true).path).toBe(
       join(process.cwd(), ".claude", "settings.local.json"),
     );
-    vi.unstubAllEnvs();
+  });
+
+  it("lists ~/.claude after the active file so an older install is still reached", () => {
+    const dir = join(tmpdir(), "other");
+    vi.stubEnv("CLAUDE_CONFIG_DIR", dir);
+    expect(userSettingsPaths()).toEqual([
+      join(dir, "settings.json"),
+      join(homedir(), ".claude", "settings.json"),
+    ]);
+  });
+
+  it("lists one file when the variable is unset", () => {
+    expect(userSettingsPaths()).toEqual([join(homedir(), ".claude", "settings.json")]);
   });
 });

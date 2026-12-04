@@ -9,7 +9,7 @@ import {
   MODEL,
   TASK_SCOPES,
 } from "./codebook.js";
-import { resolveSettingsPath } from "./commands/path.js";
+import { claudeConfigDir, resolveSettingsPath } from "./commands/path.js";
 import { RECURSION_GUARD_ENV } from "./hooks/types.js";
 import { PHEEBS_OTEL_KEYS } from "./otel.js";
 import type { ClassifyResult } from "./transport.js";
@@ -58,6 +58,9 @@ function childEnv(): NodeJS.ProcessEnv {
     if (key.startsWith("OTEL_") || STRIPPED_KEYS.has(key)) continue;
     env[key] = value;
   }
+  // The child runs from the temp folder, so a relative value would resolve there, not where the
+  // session read it.
+  if (env.CLAUDE_CONFIG_DIR) env.CLAUDE_CONFIG_DIR = claudeConfigDir();
   env[RECURSION_GUARD_ENV] = "1";
   return env;
 }

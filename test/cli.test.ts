@@ -577,6 +577,18 @@ describe("CLAUDE_CONFIG_DIR", () => {
     expect(result.stderr).toContain(join(configDir, "settings.json"));
   });
 
+  it("uninstall also clears an install made under ~/.claude before the variable was set", () => {
+    runIn(cwd, home, ["init", "--global", "--no-otel"], { path: join(home, "no-bin") });
+    const settingsPath = join(home, ".claude", "settings.json");
+    expect(readFileSync(settingsPath, "utf-8")).toContain("pheebs hook");
+    // A registry entry would reach it anyway, so forget it to prove the derived path does.
+    rmSync(join(home, ".pheebs", "installs.json"), { force: true });
+
+    run("uninstall");
+
+    expect(readFileSync(settingsPath, "utf-8")).not.toContain("pheebs hook");
+  });
+
   it("falls back to ~/.claude when the variable is empty, as Claude Code does", () => {
     runIn(cwd, home, ["init", "--global", "--no-otel"], {
       path: join(home, "no-bin"),

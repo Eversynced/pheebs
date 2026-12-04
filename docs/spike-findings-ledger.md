@@ -45,6 +45,16 @@ privacy line.
 
 ## Findings
 
+### 2026-12-04: Claude Code reads `CLAUDE_CONFIG_DIR` with a truthiness test and uses a relative value as given [Status: CONFIRMED on one build]
+
+- **Tool(s):** claude_code
+- **Hook / event:** none. Where user-level settings live, which decides where `init --global` writes
+- **Claim (doc/assumption):** the user-level file is always `~/.claude/settings.json`; the public docs do not say what an empty or relative `CLAUDE_CONFIG_DIR` does.
+- **Finding:** in the 2.1.337 binary the config home is `CLAUDE_CONFIG_DIR || join(home, ".claude")`, so an empty value means unset, and the value is not resolved against anything, so a relative one is read from the process's working directory.
+- **Method:** `strings` over the installed binary and a search for the variable's uses. UNVERIFIED: other versions, and a run with a relative value.
+- **Impact:** `claudeConfigDir` follows the same rule, so hooks land in the file Claude Code loads.
+- **Ref:** none
+
 ### 2026-11-26: `requestSessionId` marks only lines copied from another session, so the reader skips them [Status: CONFIRMED on 1,799 local files, the 19 copies without it UNVERIFIED]
 
 - **Tool(s):** claude_code (local transcripts under two config directories: 230 top-level session files and their 1,569 subagent files)

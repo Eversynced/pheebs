@@ -24,9 +24,7 @@ function claudeConfigDirs(home: string, env: NodeJS.ProcessEnv): string[] {
       if (name.startsWith(".claude-")) dirs.push(join(home, name));
     }
   } catch {}
-  return [...new Set(dirs.filter((dir): dir is string => !!dir))].filter((dir) =>
-    existsSync(join(dir, "projects")),
-  );
+  return [...new Set(dirs)].filter((dir) => existsSync(join(dir, "projects")));
 }
 
 function findClaude(sessionId: string, home: string, env: NodeJS.ProcessEnv): string | undefined {

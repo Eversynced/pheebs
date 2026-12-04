@@ -274,9 +274,10 @@ To instrument every repo on the machine instead:
 pheebs init --global
 ```
 
-That writes `~/.claude/settings.json`, or `settings.json` under `$CLAUDE_CONFIG_DIR` when that is set. Pick one: Claude Code merges both files, so keeping a
-user-level and a project-local install side by side fires every hook twice. `init` warns when it
-finds both, and `doctor` checks both scopes and fails on a double install.
+That writes `~/.claude/settings.json`, or `settings.json` under `$CLAUDE_CONFIG_DIR` when that is
+set. Pick one: Claude Code merges both files, so keeping a user-level and a project-local install
+side by side fires every hook twice. `init` warns when it finds both, and `doctor` checks both
+scopes and fails on a double install.
 
 Because the default scope puts config in a file per repo, `init` records every path it writes in
 `~/.pheebs/installs.json`, so `pheebs uninstall` and `pheebs config unset base-url` reach every repo
@@ -287,7 +288,7 @@ So the way back to a single install is `pheebs uninstall` followed by the `init`
 
 ### What the generated config looks like
 
-**Claude Code** (`.claude/settings.local.json`, or `~/.claude/settings.json` with `--global`):
+**Claude Code** (`.claude/settings.local.json`, or the user-level `settings.json` with `--global`):
 
 ```json
 {

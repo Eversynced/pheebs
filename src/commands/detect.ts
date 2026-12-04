@@ -1,5 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { systemExe } from "../windows.js";
 import { claudeConfigDir } from "./path.js";
 
@@ -20,5 +22,9 @@ export function commandExists(name: string): boolean {
 }
 
 export function isClaudeCodeInstalled(): boolean {
-  return commandExists("claude") || existsSync(claudeConfigDir());
+  return (
+    commandExists("claude") ||
+    existsSync(claudeConfigDir()) ||
+    existsSync(join(homedir(), ".claude"))
+  );
 }
