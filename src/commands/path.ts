@@ -24,8 +24,10 @@ export function claudeConfigDir(
 function holdsPheebsHook(path: string): boolean {
   try {
     const config = JSON.parse(stripBom(readFileSync(path, "utf-8"))) as { hooks?: unknown };
-    return Object.values(config.hooks ?? {}).some((entries) =>
-      (Array.isArray(entries) ? entries : [entries]).some(isPheebsEntry),
+    // Arrays only, the shape `uninstall` can remove: a hook it cannot remove would leave the file
+    // rewritten and the hook in place.
+    return Object.values(config.hooks ?? {}).some(
+      (entries) => Array.isArray(entries) && entries.some(isPheebsEntry),
     );
   } catch {
     return false;

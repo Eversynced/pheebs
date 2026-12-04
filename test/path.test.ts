@@ -43,8 +43,12 @@ describe("claudeConfigDir", () => {
 });
 
 describe("resolveSettingsPath with CLAUDE_CONFIG_DIR", () => {
+  let home = "";
+
   afterEach(() => {
     vi.unstubAllEnvs();
+    if (home) rmSync(home, { recursive: true, force: true });
+    home = "";
   });
 
   it("puts the user-level file there and leaves the project level alone", () => {
@@ -57,7 +61,7 @@ describe("resolveSettingsPath with CLAUDE_CONFIG_DIR", () => {
   });
 
   it("lists ~/.claude after the active file only when it holds a pheebs hook", () => {
-    const home = mkdtempSync(join(tmpdir(), "pheebs-path-"));
+    home = mkdtempSync(join(tmpdir(), "pheebs-path-"));
     const active = join(tmpdir(), "other", "settings.json");
     const fallback = join(home, ".claude", "settings.json");
     vi.stubEnv("HOME", home);
@@ -72,7 +76,6 @@ describe("resolveSettingsPath with CLAUDE_CONFIG_DIR", () => {
 
     writeFileSync(fallback, JSON.stringify({ hooks: buildHooksConfig() }));
     expect(userSettingsPaths()).toEqual([active, fallback]);
-    rmSync(home, { recursive: true, force: true });
   });
 
   it("lists one file when the variable is unset", () => {
