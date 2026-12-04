@@ -337,7 +337,6 @@ function runIn(
   return { stdout: result.stdout ?? "", stderr: result.stderr ?? "", status: result.status ?? 1 };
 }
 
-// What `init` wrote before usage came from session transcripts.
 const OLD_OTEL_ENV = {
   CLAUDE_CODE_ENABLE_TELEMETRY: "1",
   OTEL_EXPORTER_OTLP_ENDPOINT: "https://old.test/otel",
@@ -608,7 +607,6 @@ describe("installs outside the current directory", () => {
     expect(JSON.parse(readFileSync(settingsOf(repoB), "utf-8")).hooks).toBeUndefined();
   });
 
-  // An install from before OTel was removed: init wrote the env, and the registry knows the file.
   const seedOldOtel = (repo: string) => {
     const settings = JSON.parse(readFileSync(settingsOf(repo), "utf-8"));
     settings.env = { ...OLD_OTEL_ENV };
