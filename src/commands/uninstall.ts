@@ -18,6 +18,12 @@ import { removeOutbox } from "../outbox.js";
 import { removeSessions } from "../usage-sessions.js";
 import { resolveSettingsPath } from "./path.js";
 
+/** Hooks removed by hand or by an earlier run can leave an older install's exporter config. */
+function stripOtelOnly(settingsPath: string, settings: Record<string, unknown>): void {
+  if (!stripClaudeOtelEnv(settings)) return;
+  writeFileSync(settingsPath, `${JSON.stringify(settings, null, 2)}\n`);
+}
+
 /** Returns whether the file was dealt with. A malformed one is left alone and reported, so
  *  the caller can keep its registry entry rather than forgetting a repo it never cleared. */
 export function removeFromJsonConfig(settingsPath: string): boolean {
@@ -33,10 +39,7 @@ export function removeFromJsonConfig(settingsPath: string): boolean {
 
   const hooks = settings.hooks as Record<string, unknown[]> | undefined;
   if (!hooks) {
-    // Hooks removed by hand or by an earlier run can leave an older install's exporter config.
-    if (stripClaudeOtelEnv(settings)) {
-      writeFileSync(settingsPath, `${JSON.stringify(settings, null, 2)}\n`);
-    }
+    stripOtelOnly(settingsPath, settings);
     return true;
   }
 
