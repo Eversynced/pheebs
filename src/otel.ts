@@ -4,9 +4,9 @@
 // that still carry it. Delete this and `otel-cleanup.ts` once no supported client version
 // can have written it.
 
-// Static env keys the older versions owned. Removal is by name, so env the developer set stays,
+// Env keys the older versions owned. Removal is by name, so env the developer set stays,
 // but only once `hasClaudeOtel` confirms the block is ours.
-const CLAUDE_OTEL_BASE_KEYS = [
+export const PHEEBS_OTEL_KEYS = [
   "CLAUDE_CODE_ENABLE_TELEMETRY",
   "CLAUDE_CODE_ENHANCED_TELEMETRY_BETA",
   "OTEL_TRACES_EXPORTER",
@@ -14,10 +14,6 @@ const CLAUDE_OTEL_BASE_KEYS = [
   "OTEL_LOGS_EXPORTER",
   "OTEL_EXPORTER_OTLP_PROTOCOL",
   "OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE",
-];
-
-export const PHEEBS_OTEL_KEYS = [
-  ...CLAUDE_OTEL_BASE_KEYS,
   "OTEL_EXPORTER_OTLP_ENDPOINT",
   "OTEL_EXPORTER_OTLP_HEADERS",
   "OTEL_RESOURCE_ATTRIBUTES",
@@ -27,7 +23,7 @@ export const PHEEBS_OTEL_KEYS = [
  *  so: a developer may run their own OTel exporter, and this runs unprompted at a session
  *  start. Only the pheebs token in the auth header proves it was ours; an older init always
  *  wrote it beside every other key. */
-export function hasClaudeOtel(settings: Record<string, unknown>): boolean {
+function hasClaudeOtel(settings: Record<string, unknown>): boolean {
   const env = settings.env;
   if (typeof env !== "object" || env === null) return false;
   const headers = (env as Record<string, unknown>).OTEL_EXPORTER_OTLP_HEADERS;

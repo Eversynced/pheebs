@@ -1,10 +1,11 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { stripBom } from "./bom.js";
 import { resolveSettingsPath } from "./commands/path.js";
 import { AI_TOOLS } from "./hooks/definitions.js";
 import { listInstalls } from "./installs.js";
-import { legacyCodexPaths, replaceFileAtomically, stripLegacyCodexOtel } from "./legacy.js";
+import { legacyCodexPaths, stripLegacyCodexOtel } from "./legacy.js";
 import { stripClaudeOtelEnv } from "./otel.js";
+import { replaceFileAtomically } from "./pheebs-store.js";
 
 /**
  * Remove OTel config an older version wrote, from every file pheebs knows about.
@@ -40,9 +41,11 @@ export function stripOtelConfigs(): void {
 }
 
 function stripClaudeFile(path: string): void {
-  if (!existsSync(path)) return;
   try {
-    const settings = JSON.parse(stripBom(readFileSync(path, "utf-8"))) as Record<string, unknown>;
+    const raw = stripBom(readFileSync(path, "utf-8"));
+    // Nearly every file has none of it, and this runs at each session start: skip the parse.
+    if (!raw.includes("Bearer pheebs_")) return;
+    const settings = JSON.parse(raw) as Record<string, unknown>;
     if (!stripClaudeOtelEnv(settings)) return;
     const text = `${JSON.stringify(settings, null, 2)}\n`;
     try {

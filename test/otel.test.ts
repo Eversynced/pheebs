@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasClaudeOtel, stripClaudeOtelEnv } from "../src/otel.js";
+import { stripClaudeOtelEnv } from "../src/otel.js";
 
 const OLD_ENV = {
   CLAUDE_CODE_ENABLE_TELEMETRY: "1",
@@ -43,24 +43,20 @@ describe("stripClaudeOtelEnv", () => {
     expect(stripClaudeOtelEnv({ env: "x" })).toBe(false);
   });
 
-  it("reports false and leaves the settings alone when there is nothing to strip", () => {
-    const settings: Record<string, unknown> = { env: { MY_VAR: "keep" }, hooks: {} };
+  it("reports false and leaves the settings alone when nothing proves the env was ours", () => {
+    const settings: Record<string, unknown> = {
+      env: {
+        MY_VAR: "keep",
+        CLAUDE_CODE_ENABLE_TELEMETRY: "1",
+        // A user's own collector at a path that happens to end in /otel.
+        OTEL_EXPORTER_OTLP_ENDPOINT: "https://c.example/otel",
+      },
+      hooks: {},
+    };
+    const before = structuredClone(settings);
 
     expect(stripClaudeOtelEnv(settings)).toBe(false);
-    expect(settings).toEqual({ env: { MY_VAR: "keep" }, hooks: {} });
+    expect(settings).toEqual(before);
     expect(stripClaudeOtelEnv({})).toBe(false);
-  });
-});
-
-describe("hasClaudeOtel", () => {
-  it("is true only when a key pheebs wrote is present", () => {
-    expect(hasClaudeOtel({ env: { ...OLD_ENV } })).toBe(true);
-    expect(hasClaudeOtel({ env: { MY_VAR: "1" } })).toBe(false);
-    expect(hasClaudeOtel({ env: { CLAUDE_CODE_ENABLE_TELEMETRY: "1" } })).toBe(false);
-    // A user's own collector at a path that happens to end in /otel.
-    expect(hasClaudeOtel({ env: { OTEL_EXPORTER_OTLP_ENDPOINT: "https://c.example/otel" } })).toBe(
-      false,
-    );
-    expect(hasClaudeOtel({})).toBe(false);
   });
 });

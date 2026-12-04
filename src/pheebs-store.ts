@@ -1,5 +1,15 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+import {
+  chmodSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname } from "node:path";
 import { systemExe } from "./windows.js";
 
@@ -15,6 +25,21 @@ export function readJsonFile<T>(path: string): T | undefined {
     return raw ? (JSON.parse(raw) as T) : undefined;
   } catch {
     return undefined;
+  }
+}
+
+/** Renamed into place, so a crash mid-write cannot leave a truncated file the developer owns.
+ *  Written beside the real file, because a symlinked config (a dotfiles manager) must stay one. */
+export function replaceFileAtomically(path: string, text: string): void {
+  const target = realpathSync(path);
+  // A random name opened exclusively: a repo can plant a symlink at a predictable one.
+  const temp = `${target}.${randomBytes(6).toString("hex")}.pheebs-tmp`;
+  try {
+    writeFileSync(temp, text, { mode: statSync(target).mode & 0o777, flag: "wx" });
+    renameSync(temp, target);
+  } catch (error) {
+    rmSync(temp, { force: true });
+    throw error;
   }
 }
 

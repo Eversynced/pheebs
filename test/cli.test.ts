@@ -621,37 +621,20 @@ describe("installs outside the current directory", () => {
     expect(raw).not.toContain("pheebs_test_token");
   };
 
-  it("clearing the endpoint strips old OTel env from every repo, not just this one", () => {
+  it.each([
+    ["clearing the endpoint", ["config", "unset", "base-url"]],
+    ["clearing the token", ["config", "unset", "token"]],
+    ["changing the endpoint", ["config", "set", "base-url", "https://example.invalid"]],
+  ])("%s strips old OTel env from every repo, not just this one", (_label, command) => {
     run(repoA, "init");
     run(repoB, "init");
     seedOldOtel(repoA);
     seedOldOtel(repoB);
 
-    run(home, "config", "unset", "base-url");
+    run(home, ...command);
 
     expectNoOtel(repoA);
     expectNoOtel(repoB);
-  });
-
-  it("clearing the token strips old OTel env from every repo", () => {
-    run(repoA, "init");
-    run(repoB, "init");
-    seedOldOtel(repoA);
-    seedOldOtel(repoB);
-
-    run(home, "config", "unset", "token");
-
-    expectNoOtel(repoA);
-    expectNoOtel(repoB);
-  });
-
-  it("changing the endpoint strips old OTel env instead of repointing it", () => {
-    run(repoA, "init");
-    seedOldOtel(repoA);
-
-    run(home, "config", "set", "base-url", "https://example.invalid");
-
-    expectNoOtel(repoA);
   });
 
   it("never writes OTel env into a repo when the endpoint or token is set", () => {

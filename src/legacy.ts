@@ -1,18 +1,10 @@
-import { randomBytes } from "node:crypto";
-import {
-  existsSync,
-  readFileSync,
-  realpathSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
 import { stripBom } from "./bom.js";
 import { isPheebsEntry } from "./hooks/definitions.js";
+import { replaceFileAtomically } from "./pheebs-store.js";
 
 /**
  * What `uninstall` needs to clear Cursor and Codex hooks and Codex's exporter config.
@@ -98,21 +90,6 @@ function readLegacyConfig(
   } catch {}
   if (!quiet) console.warn(`pheebs: ${path} is malformed, skipping`);
   return undefined;
-}
-
-/** Renamed into place, so a crash mid-write cannot leave a truncated file the developer owns.
- *  Written beside the real file, because a symlinked config (a dotfiles manager) must stay one. */
-export function replaceFileAtomically(path: string, text: string): void {
-  const target = realpathSync(path);
-  // A random name opened exclusively: a repo can plant a symlink at a predictable one.
-  const temp = `${target}.${randomBytes(6).toString("hex")}.pheebs-tmp`;
-  try {
-    writeFileSync(temp, text, { mode: statSync(target).mode & 0o777, flag: "wx" });
-    renameSync(temp, target);
-  } catch (error) {
-    rmSync(temp, { force: true });
-    throw error;
-  }
 }
 
 function writeLegacyConfig(tool: LegacyTool, path: string, config: Record<string, unknown>): void {
