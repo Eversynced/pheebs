@@ -130,10 +130,10 @@ so run `npm run build` before the CLI tests mean anything.
 | `src/hooks/role.ts` | `classifyRole` over the `AGENT_ROLES` table. |
 | `src/scanner.ts` | Project-scoped scan for AI-config artifacts. Records presence and counts, never paths or contents, never user-level config, never git history. |
 | `src/commands/init.ts` | Hook registration, merging and deduplicating into Claude Code's settings file. |
-| `src/commands/uninstall.ts` | Clears hooks and exporter config from both derived scopes plus every recorded install, and an old Cursor or Codex install through `src/legacy.ts`. Best-effort per file, and forgets only the paths it actually cleared. |
+| `src/commands/uninstall.ts` | Clears hooks and exporter config from both derived scopes (including `~/.claude` when `CLAUDE_CONFIG_DIR` points elsewhere and it holds a pheebs hook) plus every recorded install, and an old Cursor or Codex install through `src/legacy.ts`. Best-effort per file, and forgets only the paths it actually cleared. |
 | `src/legacy.ts` | Where an old Cursor or Codex install is cleared: their config paths and the removal of pheebs entries (and Codex's `[otel]` table) from them. Writes no hook. The scanner still reads their repo files. |
 | `src/commands/doctor.ts` | Presence check via `isPheebsEntry`. Checks both scopes unless one is named, because either is a real install and a double install fails the check. |
-| `src/commands/path.ts` | `resolveSettingsPath(project)`, the one place Claude Code config-file locations are resolved. |
+| `src/commands/path.ts` | `resolveSettingsPath(project)`, the one place Claude Code config-file locations are resolved, and `claudeConfigDir`, the one reader of `CLAUDE_CONFIG_DIR` (empty is unset, relative resolves against the cwd). `userSettingsPaths` adds `~/.claude` for `uninstall` and the OTel resync when it holds a pheebs hook. |
 | `src/otel.ts`, `src/otel-resync.ts` | OTLP config pointed at the backend `/otel` proxy. Writes only when endpoint and token are both set, removes config when either is cleared, and resyncs already-written agent config. |
 | `src/backend-config.ts` | `~/.pheebs/config.json`. `hasBackend()` is the gate every network path checks. |
 | `src/installs.ts` | `~/.pheebs/installs.json`, the paths `init` wrote. Project-local is the default scope, so the exporter config lives in a file per repo and nothing else knows where those are. Local only, never part of an event. |

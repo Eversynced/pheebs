@@ -523,6 +523,117 @@ describe("init and doctor scope", () => {
   });
 });
 
+describe("CLAUDE_CONFIG_DIR", () => {
+  let home: string;
+  let cwd: string;
+  let configDir: string;
+
+  const run = (...args: string[]) =>
+    runIn(cwd, home, args, {
+      path: join(home, "no-bin"),
+      extraEnv: { CLAUDE_CONFIG_DIR: configDir },
+    });
+
+  beforeEach(() => {
+    home = mkdtempSync(join(tmpdir(), "pheebs-home-"));
+    cwd = mkdtempSync(join(tmpdir(), "pheebs-cwd-"));
+    configDir = join(home, ".claude-other");
+    mkdirSync(configDir, { recursive: true });
+  });
+
+  afterEach(() => {
+    rmSync(home, { recursive: true, force: true });
+    rmSync(cwd, { recursive: true, force: true });
+  });
+
+  it("init --global writes there and leaves ~/.claude alone", () => {
+    run("init", "--global", "--no-otel");
+
+    expect(existsSync(join(configDir, "settings.json"))).toBe(true);
+    expect(existsSync(join(home, ".claude", "settings.json"))).toBe(false);
+  });
+
+  it("doctor --global finds the install", () => {
+    run("init", "--global", "--no-otel");
+    const result = run("doctor", "--global");
+
+    expect(result.stdout).toContain(join(configDir, "settings.json"));
+    expect(result.stdout).not.toContain("not found");
+  });
+
+  it("uninstall clears it", () => {
+    run("init", "--global", "--no-otel");
+    run("uninstall");
+
+    expect(readFileSync(join(configDir, "settings.json"), "utf-8")).not.toContain("pheebs hook");
+  });
+
+  it("warns about the doubled install when the project copy sits beside it", () => {
+    run("init", "--global", "--no-otel");
+    const result = run("init", "--no-otel");
+
+    expect(result.stderr).toContain(join(configDir, "settings.json"));
+  });
+
+  it("uninstall also clears an install made under ~/.claude before the variable was set", () => {
+    runIn(cwd, home, ["init", "--global", "--no-otel"], { path: join(home, "no-bin") });
+    const settingsPath = join(home, ".claude", "settings.json");
+    expect(readFileSync(settingsPath, "utf-8")).toContain("pheebs hook");
+    // A registry entry would reach it anyway, so forget it to prove the derived path does.
+    rmSync(join(home, ".pheebs", "installs.json"), { force: true });
+
+    run("uninstall");
+
+    expect(readFileSync(settingsPath, "utf-8")).not.toContain("pheebs hook");
+  });
+
+  it("leaves another account's ~/.claude alone when it holds no pheebs hook", () => {
+    const foreign = join(home, ".claude", "settings.json");
+    mkdirSync(join(home, ".claude"), { recursive: true });
+    const original = JSON.stringify({
+      hooks: { Stop: [{ hooks: [{ command: "foreign" }] }] },
+      env: { OTEL_EXPORTER_OTLP_ENDPOINT: "https://mine.invalid" },
+    });
+    writeFileSync(foreign, original);
+
+    run("uninstall");
+
+    expect(readFileSync(foreign, "utf-8")).toBe(original);
+  });
+
+  it("resolves a relative value against the working directory", () => {
+    runIn(cwd, home, ["init", "--global", "--no-otel"], {
+      path: join(home, "no-bin"),
+      extraEnv: { CLAUDE_CONFIG_DIR: "rel-config" },
+    });
+
+    expect(existsSync(join(cwd, "rel-config", "settings.json"))).toBe(true);
+  });
+
+  it("config set writes the exporter env into the file there", () => {
+    run("init", "--global", "--no-otel");
+    run("config", "set", "base-url", "https://example.invalid");
+    run("config", "set", "token", "pheebs_test_token");
+    run("init", "--global");
+
+    const env = JSON.parse(readFileSync(join(configDir, "settings.json"), "utf-8")).env;
+    expect(env.CLAUDE_CODE_ENABLE_TELEMETRY).toBe("1");
+
+    run("config", "set", "base-url", "https://other.invalid");
+    const resynced = JSON.parse(readFileSync(join(configDir, "settings.json"), "utf-8")).env;
+    expect(resynced.OTEL_EXPORTER_OTLP_ENDPOINT).toContain("https://other.invalid");
+  });
+
+  it("falls back to ~/.claude when the variable is empty, as Claude Code does", () => {
+    runIn(cwd, home, ["init", "--global", "--no-otel"], {
+      path: join(home, "no-bin"),
+      extraEnv: { CLAUDE_CONFIG_DIR: "" },
+    });
+
+    expect(existsSync(join(home, ".claude", "settings.json"))).toBe(true);
+  });
+});
+
 describe("init from $HOME", () => {
   let home: string;
 

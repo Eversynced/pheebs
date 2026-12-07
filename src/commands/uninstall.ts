@@ -16,7 +16,7 @@ import {
 import { syncClaudeOtelEnv } from "../otel.js";
 import { removeOutbox } from "../outbox.js";
 import { removeSessions } from "../usage-sessions.js";
-import { resolveSettingsPath } from "./path.js";
+import { resolveSettingsPath, userSettingsPaths } from "./path.js";
 
 /** Returns whether the file was dealt with. A malformed one is left alone and reported, so
  *  the caller can keep its registry entry rather than forgetting a repo it never cleared. */
@@ -89,7 +89,9 @@ function removeFrom(tool: AiTool | LegacyTool, settingsPath: string): boolean {
 export async function runUninstall(): Promise<void> {
   const targets = new Map<string, AiTool | LegacyTool>();
 
-  targets.set(resolveSettingsPath(false).path, AI_TOOLS.CLAUDE_CODE);
+  for (const path of userSettingsPaths()) {
+    targets.set(path, AI_TOOLS.CLAUDE_CODE);
+  }
   targets.set(resolveSettingsPath(true).path, AI_TOOLS.CLAUDE_CODE);
   for (const { tool, path } of legacyConfigPaths()) {
     targets.set(path, tool);

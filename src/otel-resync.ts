@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { stripBom } from "./bom.js";
-import { resolveSettingsPath } from "./commands/path.js";
+import { resolveSettingsPath, userSettingsPaths } from "./commands/path.js";
 import { protectToken } from "./git-exclude.js";
 import { AI_TOOLS } from "./hooks/definitions.js";
 import { listInstalls } from "./installs.js";
@@ -29,10 +29,7 @@ import { restrictToOwner } from "./pheebs-store.js";
  * command the user actually asked for.
  */
 export function resyncOtelConfigs(): void {
-  const targets = new Set<string>([
-    resolveSettingsPath(false).path,
-    resolveSettingsPath(true).path,
-  ]);
+  const targets = new Set<string>([...userSettingsPaths(), resolveSettingsPath(true).path]);
 
   const legacyCodex = new Set(legacyCodexPaths());
 
