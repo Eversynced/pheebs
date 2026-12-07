@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { stripBom } from "./bom.js";
-import { resolveSettingsPath } from "./commands/path.js";
+import { resolveSettingsPath, userSettingsPaths } from "./commands/path.js";
 import { AI_TOOLS } from "./hooks/definitions.js";
 import { listInstalls } from "./installs.js";
 import { legacyCodexPaths, stripLegacyCodexOtel } from "./legacy.js";
@@ -20,7 +20,7 @@ import { replaceFileAtomically } from "./pheebs-store.js";
  */
 export function stripOtelConfigs(): void {
   const targets = new Set<string>([
-    ...derivedPaths(() => [resolveSettingsPath(false).path]),
+    ...derivedPaths(userSettingsPaths),
     ...derivedPaths(() => [resolveSettingsPath(true).path]),
   ]);
   const legacyCodex = new Set(derivedPaths(legacyCodexPaths));
@@ -39,8 +39,8 @@ export function stripOtelConfigs(): void {
   for (const path of targets) stripClaudeFile(path);
 }
 
-/** The project and Codex paths read the working directory, which can be gone; the rest must
- *  still be reached, and the callers must not see a throw. */
+/** The project and Codex paths, and a relative `CLAUDE_CONFIG_DIR`, read the working directory,
+ *  which can be gone; the rest must still be reached, and the callers must not see a throw. */
 function derivedPaths(find: () => string[]): string[] {
   try {
     return find();
