@@ -24,7 +24,11 @@ describe("removeFromJsonConfig", () => {
       path,
       JSON.stringify({
         hooks,
-        env: { CLAUDE_CODE_ENABLE_TELEMETRY: "1", MY_VAR: "keep" },
+        env: {
+          CLAUDE_CODE_ENABLE_TELEMETRY: "1",
+          OTEL_EXPORTER_OTLP_HEADERS: "Authorization=Bearer pheebs_old",
+          MY_VAR: "keep",
+        },
       }),
     );
 
@@ -34,6 +38,20 @@ describe("removeFromJsonConfig", () => {
     expect(result.hooks.SessionStart).toHaveLength(1);
     expect(result.hooks.PreCompact).toBeUndefined(); // pheebs-only key dropped
     expect(result.env).toEqual({ MY_VAR: "keep" });
+  });
+
+  it("strips old OTel env from a file whose hooks are already gone", () => {
+    const path = join(tmp, "settings.json");
+    writeFileSync(
+      path,
+      JSON.stringify({
+        env: { OTEL_EXPORTER_OTLP_HEADERS: "Authorization=Bearer pheebs_old", MY_VAR: "keep" },
+      }),
+    );
+
+    removeFromJsonConfig(path);
+
+    expect(JSON.parse(readFileSync(path, "utf-8")).env).toEqual({ MY_VAR: "keep" });
   });
 
   it("drops the hooks block when only pheebs entries existed", () => {

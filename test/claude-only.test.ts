@@ -250,8 +250,8 @@ describe("an old Codex install after the token or endpoint changes", () => {
   });
 });
 
-describe("a malformed old Codex config during the token resync", () => {
-  it("is skipped without a word, since the resync runs inside a hook", () => {
+describe("a malformed old Codex config during the OTel cleanup", () => {
+  it("is skipped without a word, since the cleanup runs inside a hook", () => {
     const home = tempDir("pheebs-home-");
     const cwd = tempDir("pheebs-cwd-");
     const bad = join(cwd, "repo", ".codex", "config.toml");

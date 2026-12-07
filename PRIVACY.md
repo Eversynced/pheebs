@@ -9,7 +9,7 @@ Three facts up front, because they determine everything else:
 1. **Out of the box, no telemetry leaves your machine.** No backend endpoint ships with the client
    (`DEFAULT_BASE_URL` is the empty string in [`src/backend-config.ts`](./src/backend-config.ts)).
    Until someone sets one, Pheebs writes JSONL to `~/.pheebs/logs/` and sends no event, no prompt,
-   and no OpenTelemetry data anywhere.
+   and nothing else anywhere.
 
    One thing does still contact the network, and it carries no telemetry. We would rather name it
    than let you find it:
@@ -24,9 +24,8 @@ Three facts up front, because they determine everything else:
    gated on consent (or, in local mode, sent only to your own Claude Code login), disableable, and
    described in full below. Everything else is derived
    locally and sent as a short tag.
-3. **There is a second data channel, and it is not this file's JSONL.** If you let `pheebs init`
-   configure OpenTelemetry, your *agent* exports its own traces, metrics, and logs through the
-   backend's `/otel` proxy. See [OpenTelemetry](#opentelemetry) below.
+3. **An older install may have a second data channel**: its agent's own OpenTelemetry export.
+   Current versions remove it; see [OpenTelemetry](#opentelemetry) below.
 
 ## What a row looks like
 
@@ -154,21 +153,14 @@ field ships beside the tag deliberately, so a consumer is not locked into our cl
 
 ## OpenTelemetry
 
-`pheebs init` also configures your **agent's own** OpenTelemetry exporter (Claude Code)
-to send through the backend's `/otel` proxy ([`src/otel.ts`](./src/otel.ts)). This is a separate
-channel from everything above: that data is produced by the agent, not by Pheebs, it never appears
-in `~/.pheebs/logs/`, and Pheebs does not choose what it contains — the agent's own telemetry
-documentation does.
+`pheebs init` no longer configures your **agent's own** OpenTelemetry exporter. Older versions
+wrote it into Claude Code's settings `env`, pointed at the backend's `/otel` proxy with your
+pheebs token in the headers. Current versions remove those entries from every file they know
+about (see [`src/otel-cleanup.ts`](./src/otel-cleanup.ts)), at a session start and when you run
+`pheebs init`, `pheebs uninstall`, or change or clear the endpoint or token.
 
-It is written only when both a backend endpoint and a token are set, and clearing either one
-strips the exporter config again. To skip it entirely:
-
-```bash
-pheebs init --no-otel
-```
-
-The proxy exists so no observability credential ships to your machine: the client authenticates
-with your Pheebs token and the backend swaps in the real upstream credential.
+Token usage now comes from the session transcript, read on your machine and sent as integers
+only: the `session_token_usage` event. `--no-otel` is still accepted and does nothing.
 
 ## Prompt classification — the one exception
 
@@ -264,8 +256,8 @@ Get-Content -Tail 20 (Get-ChildItem ~/.pheebs/logs/*.jsonl | Sort-Object LastWri
 ```
 
 Nothing is sent through the event transport that is not in those rows, minus `developer`, which
-the client strips so the server can stamp identity from your token. (OpenTelemetry is separate —
-see below.)
+the client strips so the server can stamp identity from your token. (An older install's OpenTelemetry
+export is separate; see below.)
 If a row looks wrong, that is a bug worth reporting.
 
 Two checks in the test suite back this up: [`test/no-secrets.test.ts`](./test/no-secrets.test.ts)

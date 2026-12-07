@@ -1,9 +1,10 @@
-// A complete Pheebs backend in one file, with no dependencies. It implements the four required
+// A complete Pheebs backend in one file, with no dependencies. It implements the three required
 // routes in ../../openapi.yaml so you can point a real client at something and watch events land,
 // plus two optional ones: /ingest/batch, which the client's background sender uses, and
 // /insights, whose sections all answer `enabled: false` because computing them needs data this
 // server does not keep. The other optional route, /insights/team, is left
-// unimplemented, which the contract expresses as a 404.
+// unimplemented, which the contract expresses as a 404. It also still accepts the deprecated
+// /otel, because a client from before the deprecation exports to it.
 //
 //   node examples/backend-node/server.js
 //   pheebs config set base-url http://localhost:8787

@@ -13,10 +13,16 @@ import {
   legacyConfigPaths,
   removeLegacyInstall,
 } from "../legacy.js";
-import { syncClaudeOtelEnv } from "../otel.js";
+import { stripClaudeOtelEnv } from "../otel.js";
 import { removeOutbox } from "../outbox.js";
 import { removeSessions } from "../usage-sessions.js";
 import { resolveSettingsPath, userSettingsPaths } from "./path.js";
+
+/** Hooks removed by hand or by an earlier run can leave an older install's exporter config. */
+function stripOtelOnly(settingsPath: string, settings: Record<string, unknown>): void {
+  if (!stripClaudeOtelEnv(settings)) return;
+  writeFileSync(settingsPath, `${JSON.stringify(settings, null, 2)}\n`);
+}
 
 /** Returns whether the file was dealt with. A malformed one is left alone and reported, so
  *  the caller can keep its registry entry rather than forgetting a repo it never cleared. */
@@ -32,7 +38,10 @@ export function removeFromJsonConfig(settingsPath: string): boolean {
   }
 
   const hooks = settings.hooks as Record<string, unknown[]> | undefined;
-  if (!hooks) return true;
+  if (!hooks) {
+    stripOtelOnly(settingsPath, settings);
+    return true;
+  }
 
   const hookKeys = [
     ...new Set(getHookDefinitionsForTool(AI_TOOLS.CLAUDE_CODE).map((d) => d.hookKey)),
@@ -58,7 +67,7 @@ export function removeFromJsonConfig(settingsPath: string): boolean {
     delete settings.hooks;
   }
 
-  syncClaudeOtelEnv(settings, false);
+  stripClaudeOtelEnv(settings);
 
   writeFileSync(settingsPath, `${JSON.stringify(settings, null, 2)}\n`);
   console.log(`pheebs: removed ${removed} hook entries from ${settingsPath}`);
@@ -79,9 +88,9 @@ function removeFrom(tool: AiTool | LegacyTool, settingsPath: string): boolean {
 }
 
 /**
- * Every install, not just this directory's. Project-local is the default scope, so hooks and
- * the exporter config are spread across repos, and clearing only the current one leaves the
- * rest calling a binary that is about to be gone and still exporting with the token.
+ * Every install, not just this directory's. Project-local is the default scope, so hooks are
+ * spread across repos, and clearing only the current one leaves the rest calling a binary that
+ * is about to be gone.
  *
  * The user-level and current-directory paths are still derived, so an install that predates
  * the registry is cleaned up too.

@@ -13,9 +13,7 @@ flowchart TD
     D -->|token set| Q["Send queue<br/>~/.pheebs/outbox/"]
     Q --> R["pheebs flush<br/>detached, one at a time"]
     R --> F["POST /ingest/batch<br/>your backend"]
-    A -.->|native OTLP| G["POST /otel proxy<br/>your backend"]
     F --> H["Your storage"]
-    G --> I["Your OTel destination"]
     H --> J["Layer 2<br/>classifiers, cost analysis, dashboards"]
 ```
 

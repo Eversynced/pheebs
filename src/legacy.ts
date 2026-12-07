@@ -1,18 +1,11 @@
-import { randomBytes } from "node:crypto";
-import {
-  existsSync,
-  readFileSync,
-  realpathSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parse as parseToml, stringify as stringifyToml } from "smol-toml";
 import { stripBom } from "./bom.js";
 import { isPheebsEntry } from "./hooks/definitions.js";
+import { PHEEBS_BEARER } from "./otel.js";
+import { replaceFileAtomically } from "./pheebs-store.js";
 
 /**
  * What `uninstall` needs to clear Cursor and Codex hooks and Codex's exporter config.
@@ -67,7 +60,7 @@ function stripPheebsHooks(hooks: Record<string, unknown>): number {
  *  carries a pheebs token is ours to remove: the developer may have an `[otel]` of their own.
  *  `config set token` only accepts `pheebs_` tokens, so the prefix is how a token of ours shows. */
 function stripCodexOtel(config: Record<string, unknown>): boolean {
-  if (!JSON.stringify(config.otel ?? null).includes("Bearer pheebs_")) return false;
+  if (!JSON.stringify(config.otel ?? null).includes(PHEEBS_BEARER)) return false;
   delete config.otel;
   // The old exporter setup also switched `[analytics] enabled` on, which Codex needs to export.
   const analytics = config.analytics;
@@ -100,28 +93,20 @@ function readLegacyConfig(
   return undefined;
 }
 
-/** Renamed into place, so a crash mid-write cannot leave a truncated file the developer owns.
- *  Written beside the real file, because a symlinked config (a dotfiles manager) must stay one. */
 function writeLegacyConfig(tool: LegacyTool, path: string, config: Record<string, unknown>): void {
-  const text =
-    tool === "codex" ? `${stringifyToml(config)}\n` : `${JSON.stringify(config, null, 2)}\n`;
-  const target = realpathSync(path);
-  // A random name opened exclusively: a repo can plant a symlink at a predictable one.
-  const temp = `${target}.${randomBytes(6).toString("hex")}.pheebs-tmp`;
-  try {
-    writeFileSync(temp, text, { mode: statSync(target).mode & 0o777, flag: "wx" });
-    renameSync(temp, target);
-  } catch (error) {
-    rmSync(temp, { force: true });
-    throw error;
-  }
+  replaceFileAtomically(
+    path,
+    tool === "codex" ? `${stringifyToml(config)}\n` : `${JSON.stringify(config, null, 2)}\n`,
+  );
 }
 
-/** Removes the pheebs exporter table from a recorded Codex config, for the token resync: a
- *  rotated or revoked token would otherwise keep exporting from a tool pheebs no longer manages.
- *  Silent on a bad file, because the resync runs inside a session's hook. */
+/** Removes the pheebs exporter table from a recorded Codex config, for the OTel cleanup: a
+ *  token left in it would otherwise keep exporting from a tool pheebs no longer manages.
+ *  Silent on a bad file, because the cleanup runs inside a session's hook. */
 export function stripLegacyCodexOtel(path: string): void {
   if (!existsSync(path)) return;
+  // Parsing and rewriting drops the developer's comments, and this runs at each session start.
+  if (!readFileSync(path, "utf-8").includes(PHEEBS_BEARER)) return;
   const config = readLegacyConfig("codex", path, true);
   if (config && stripCodexOtel(config)) writeLegacyConfig("codex", path, config);
 }

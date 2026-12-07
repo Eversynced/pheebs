@@ -9,7 +9,7 @@ import {
   readConfig,
   writeConfig,
 } from "../backend-config.js";
-import { resyncOtelConfigs } from "../otel-resync.js";
+import { stripOtelConfigs } from "../otel-cleanup.js";
 import { removeOutbox } from "../outbox.js";
 import {
   clearStoredToken,
@@ -133,8 +133,8 @@ async function runSet(key: string | undefined, value: string | undefined): Promi
     }
     const trimmed = value.replace(/\/+$/, "");
     updateConfig({ baseUrl: trimmed });
-    // The agent's own OTel exporter points at the old host until it is rewritten.
-    resyncOtelConfigs();
+    // An older install's OTel exporter still points at the old host.
+    stripOtelConfigs();
     console.log(`pheebs: base-url set to ${trimmed}`);
     return;
   }
@@ -150,7 +150,7 @@ async function runSet(key: string | undefined, value: string | undefined): Promi
       revalidateStoredTokenIfStale({ force: true }),
       canRunClaude(),
     ]);
-    if (revoked) resyncOtelConfigs();
+    if (revoked) stripOtelConfigs();
     console.log("pheebs: classify set to local");
     if (!claudeRuns) {
       console.log("pheebs: could not run `claude` here, so prompts will record unclassified.");
@@ -218,8 +218,8 @@ function runUnset(key: string | undefined): void {
   switch (key) {
     case "token": {
       const removed = clearStoredToken();
-      // Without this the agent keeps exporting with the token just cleared.
-      resyncOtelConfigs();
+      // An older install's exporter config still carries the token just cleared.
+      stripOtelConfigs();
       // With no token no flusher runs to send or expire the queue, so it goes now rather than
       // wait on disk to be sent if the same token is ever set again.
       discardQueue();
@@ -229,8 +229,8 @@ function runUnset(key: string | undefined): void {
     case "base-url":
       unsetConfigKey("baseUrl");
       discardQueue();
-      // Without this the agent keeps exporting telemetry to the endpoint just removed.
-      resyncOtelConfigs();
+      // An older install's exporter still points at the endpoint just removed.
+      stripOtelConfigs();
       break;
     case "auto-update":
       unsetConfigKey("autoUpdate");

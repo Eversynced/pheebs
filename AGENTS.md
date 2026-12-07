@@ -50,7 +50,7 @@ change.
    Paths the client wrote to itself are not session content and are covered
    separately: `~/.pheebs/installs.json` records the agent config files `init`
    created, because nothing else can find them once the default scope spreads the
-   token across repos. It stays on disk owner-only (0600, an ACL on Windows),
+   hooks across repos. It stays on disk owner-only (0600, an ACL on Windows),
    never enters an event, and never crosses the network. Nothing else may join
    it: a path that came from a payload is still read-and-discard.
 2. **Hooks never break or slow the user's session.** Remote failures degrade
@@ -100,12 +100,11 @@ npm run test:coverage              # Vitest with v8 coverage
 
 pheebs hook <event>                # Claude Code hook, reads JSON from stdin
 pheebs hook-cursor|hook-codex <event>  # No-ops kept so an old Cursor or Codex install never fails
-pheebs init                        # Register Claude Code hooks + OTel, project-local
+pheebs init                        # Register Claude Code hooks, project-local
 pheebs init --global               # User-level config instead
-pheebs init --no-otel              # Skip OpenTelemetry configuration
 pheebs doctor [--global|--project] # Verify hooks (both scopes by default)
 pheebs scan                        # Scan repo for AI-config artifacts
-pheebs uninstall                   # Clear hooks and exporter config, including an old Cursor or Codex install
+pheebs uninstall                   # Clear hooks and any old exporter config, including an old Cursor or Codex install
 pheebs insights [--days N|--json]  # The caller's own report from the backend /insights
 pheebs insights --team [--days N|--json]  # A manager's team report from /insights/team
 pheebs insights --local [--days N|--json] # Repertoire and verification coverage from the local log, no request; the default with no backend
@@ -130,19 +129,18 @@ so run `npm run build` before the CLI tests mean anything.
 | `src/hooks/role.ts` | `classifyRole` over the `AGENT_ROLES` table. |
 | `src/scanner.ts` | Project-scoped scan for AI-config artifacts. Records presence and counts, never paths or contents, never user-level config, never git history. |
 | `src/commands/init.ts` | Hook registration, merging and deduplicating into Claude Code's settings file. |
-| `src/commands/uninstall.ts` | Clears hooks and exporter config from both derived scopes (including `~/.claude` when `CLAUDE_CONFIG_DIR` points elsewhere and it holds a pheebs hook) plus every recorded install, and an old Cursor or Codex install through `src/legacy.ts`. Best-effort per file, and forgets only the paths it actually cleared. |
+| `src/commands/uninstall.ts` | Clears hooks and any old exporter config from both derived scopes (including `~/.claude` when `CLAUDE_CONFIG_DIR` points elsewhere and it holds a pheebs hook) plus every recorded install, and an old Cursor or Codex install through `src/legacy.ts`. Best-effort per file, and forgets only the paths it actually cleared. |
 | `src/legacy.ts` | Where an old Cursor or Codex install is cleared: their config paths and the removal of pheebs entries (and Codex's `[otel]` table) from them. Writes no hook. The scanner still reads their repo files. |
 | `src/commands/doctor.ts` | Presence check via `isPheebsEntry`. Checks both scopes unless one is named, because either is a real install and a double install fails the check. |
-| `src/commands/path.ts` | `resolveSettingsPath(project)`, the one place Claude Code config-file locations are resolved, and `claudeConfigDir`, the one reader of `CLAUDE_CONFIG_DIR` (empty is unset, relative resolves against the cwd). `userSettingsPaths` adds `~/.claude` for `uninstall` and the OTel resync when it holds a pheebs hook. |
-| `src/otel.ts`, `src/otel-resync.ts` | OTLP config pointed at the backend `/otel` proxy. Writes only when endpoint and token are both set, removes config when either is cleared, and resyncs already-written agent config. |
+| `src/commands/path.ts` | `resolveSettingsPath(project)`, the one place Claude Code config-file locations are resolved, and `claudeConfigDir`, the one reader of `CLAUDE_CONFIG_DIR` (empty is unset, relative resolves against the cwd). `userSettingsPaths` adds `~/.claude` for `uninstall` and the OTel cleanup when it holds a pheebs hook. |
+| `src/otel.ts`, `src/otel-cleanup.ts` | Removal only: the OTel env an older `init` wrote into Claude Code's settings, found through the registry plus the derived paths. Runs at a session start, on `init`, `uninstall`, and a change to the endpoint or token. Delete both once no supported client version can have written it. `--no-otel` is an accepted no-op. |
 | `src/backend-config.ts` | `~/.pheebs/config.json`. `hasBackend()` is the gate every network path checks. |
-| `src/installs.ts` | `~/.pheebs/installs.json`, the paths `init` wrote. Project-local is the default scope, so the exporter config lives in a file per repo and nothing else knows where those are. Local only, never part of an event. |
-| `src/git-exclude.ts` | Keeps a token-bearing project config out of git via `.git/info/exclude`, never `.gitignore`: ignoring a file is the developer's own decision about a tracked repo. Reports `excluded` / `ignored` / `tracked` / `no-repo` / `unprotected`, each confirmed with git rather than inferred, because the caller turns the answer into a promise that the token is not committed. |
+| `src/installs.ts` | `~/.pheebs/installs.json`, the paths `init` wrote. Project-local is the default scope, so the hooks live in a file per repo and nothing else knows where those are. Local only, never part of an event. |
 | `src/transport.ts`, `src/transports/http.ts` | The one seam for backend calls. Ingest queues to the outbox and starts a detached flusher, never touching the network on the hook path; classify is a bounded blocking call. |
 | `src/outbox.ts` | `~/.pheebs/outbox/`, the send queue: one file per event renamed into place, capped, scoped to the backend and token it was captured for, with a single-flusher lock. Holds only the stripped envelope. |
 | `src/flusher.ts` | `pheebs flush`. Batches to `/ingest/batch` with backoff on 429, 5xx, proxy timeouts and network errors; falls back to one `/ingest` per event on a backend without the batch route, never resending one that may have arrived. |
 | `src/event-id.ts` | The UUIDv7 `event_id` every event carries, so a backend can store a resend once. |
-| `src/token.ts` | Token at `~/.pheebs/.token` (owner-only: 0600, an ACL on Windows), validation, cached identity, `prompt_collection`, `opt_out` and `role`. A session start revalidates the token at most every 12 hours, bounded at 2 seconds: it runs after the event is written, resolves the id of a token stored offline, deletes a revoked one (and resyncs OTel and discards its send queue), retries an unanswered check after an hour, refreshes the role, and only ever narrows `prompt_collection` and `opt_out`, so a consent grant or an opt-in still waits for `config set token`. The cached role only decides whether `--help` mentions `--team`; the backend decides who is answered. |
+| `src/token.ts` | Token at `~/.pheebs/.token` (owner-only: 0600, an ACL on Windows), validation, cached identity, `prompt_collection`, `opt_out` and `role`. A session start revalidates the token at most every 12 hours, bounded at 2 seconds: it runs after the event is written, resolves the id of a token stored offline, deletes a revoked one (and discards its send queue), retries an unanswered check after an hour, refreshes the role, and only ever narrows `prompt_collection` and `opt_out`, so a consent grant or an opt-in still waits for `config set token`. The cached role only decides whether `--help` mentions `--team`; the backend decides who is answered. |
 | `src/classify.ts` | Prompt classification, consent-gated, degrades to `prompt_intent: "unclassified"` sending no text. Picks the backend or the local classifier by `classify` mode. |
 | `src/classify-local.ts`, `src/codebook.ts` | `classify local`: a headless `claude -p` under the developer's own login, with hooks, settings, MCP, transcripts and telemetry switched off in the child, and a pinned model. The codebook is the backend's text copied byte for byte, its hash pinned to `CODEBOOK_VERSION`. |
 | `src/insights.ts` | `fetchInsights(days)` and `fetchTeamInsights(days)`, the two `GET`s in the contract. Redirects are manual, because a followed one would draw a report from a host the developer never configured, and the body is capped at 4 MB, because the 10s abort does not bound a fast link. Every failure returns a printable message. |
@@ -169,10 +167,8 @@ fires twice; `init` detects that and offers to remove the user-level copy, and `
 on it.
 
 Because the default scope writes a file per repo, `init` records every path it writes in
-`~/.pheebs/installs.json` (`src/installs.ts`). Without that record, `uninstall` and the OTel resync reach only the current
-directory, and every other repo keeps its hooks and keeps exporting with the token. A
-project-scoped install that carries the token is also added to the repo's `.git/info/exclude`,
-since nothing in a fresh repo is guaranteed to ignore `.claude/settings.local.json`.
+`~/.pheebs/installs.json` (`src/installs.ts`). Without that record, `uninstall` and the OTel cleanup reach only the current
+directory, and every other repo keeps its hooks and any exporter config an older version wrote.
 
 ## Old Cursor and Codex installs
 

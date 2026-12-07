@@ -1,12 +1,14 @@
 openapi: 3.1.0
 info:
   title: Pheebs backend contract
-  version: "1.11.0"
+  version: "1.12.0"
   description: |
     The routes a Pheebs backend answers. The client holds only a base URL and a
     per-developer token, so anything implementing this contract is a Pheebs backend.
 
-    Four routes are required: `/ingest`, `/validate-token`, `/classify-prompt` and `/otel`.
+    Three routes are required: `/ingest`, `/validate-token` and `/classify-prompt`. `/otel` is
+    deprecated in 1.12.0 and optional: the client no longer configures the exporter, and an
+    older client keeps sending to it until it updates.
     `/insights` is optional, and `pheebs insights` reads it. Not serving it leaves a backend
     conformant; the command says so and exits non-zero, which is a report it cannot produce
     rather than a fault in the backend. `/ingest/batch` is optional too: a client that gets a
@@ -213,7 +215,13 @@ paths:
   /otel/v1/{signal}:
     post:
       summary: OTLP/HTTP passthrough
+      deprecated: true
       description: |
+        Deprecated in 1.12.0, and optional. The client no longer points the agent's exporter
+        here, because token usage and the model per message come from session transcripts
+        (`session_token_usage`). A client older than that still exports until it updates, so a
+        backend that stops serving the route drops that export and nothing else.
+
         The agent's native OpenTelemetry exporter is pointed here with the Pheebs token as
         the bearer; the proxy swaps in the real upstream credential before forwarding.
 

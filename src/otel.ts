@@ -1,83 +1,48 @@
-// OpenTelemetry config injected by `pheebs init` into Claude Code, which has native OTel
-// support. The client holds no observability credential: telemetry is exported
-// to the backend's /otel proxy, authenticated with the pheebs token, and the proxy swaps in
-// the real upstream credential. OTel is therefore configured only when both a backend and a
-// token are set — without an endpoint there is nowhere to export to, and without a token
-// there is nothing to authenticate the export with. Both gates also REMOVE previously written
-// config, so clearing either one stops the agent exporting rather than leaving it pointed at
-// a stale host.
+// Older versions of `pheebs init` wrote OpenTelemetry env into Claude Code's settings, pointed at
+// the backend's /otel proxy with the pheebs token in the headers. Usage now comes from session
+// transcripts, so nothing writes this any more; what is left is removing it from installs
+// that still carry it. Delete this and `otel-cleanup.ts` once no supported client version
+// can have written it. `classify-local.ts` still reads `PHEEBS_OTEL_KEYS`, so move that list
+// there first.
 
-import { hasBackend, otelBaseUrl } from "./backend-config.js";
-import { readStoredToken } from "./token.js";
+// An older init always wrote the pheebs token into the auth header, and `config set token`
+// only accepts `pheebs_` tokens: the one sign a block of env was ours.
+export const PHEEBS_BEARER = "Bearer pheebs_";
 
-// Static env keys pheebs owns in Claude Code's settings.env. The endpoint and auth header
-// are dynamic (per install) and handled separately.
-const CLAUDE_OTEL_BASE: Record<string, string> = {
-  CLAUDE_CODE_ENABLE_TELEMETRY: "1",
-  CLAUDE_CODE_ENHANCED_TELEMETRY_BETA: "1",
-  OTEL_TRACES_EXPORTER: "otlp",
-  OTEL_METRICS_EXPORTER: "otlp",
-  OTEL_LOGS_EXPORTER: "otlp",
-  OTEL_EXPORTER_OTLP_PROTOCOL: "http/protobuf",
-  OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE: "cumulative",
-};
-
-// Every key pheebs manages, so removal is exact and never touches env the user set.
+// Env keys the older versions owned. Removal is by name, so env the developer set stays,
+// but only once `hasClaudeOtel` confirms the block is ours.
 export const PHEEBS_OTEL_KEYS = [
-  ...Object.keys(CLAUDE_OTEL_BASE),
+  "CLAUDE_CODE_ENABLE_TELEMETRY",
+  "CLAUDE_CODE_ENHANCED_TELEMETRY_BETA",
+  "OTEL_TRACES_EXPORTER",
+  "OTEL_METRICS_EXPORTER",
+  "OTEL_LOGS_EXPORTER",
+  "OTEL_EXPORTER_OTLP_PROTOCOL",
+  "OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE",
   "OTEL_EXPORTER_OTLP_ENDPOINT",
   "OTEL_EXPORTER_OTLP_HEADERS",
   "OTEL_RESOURCE_ATTRIBUTES",
 ];
 
-/** Whether pheebs OTel config is already present. The resync refreshes or strips what it
- *  finds; it must never add config to an install that chose `--no-otel`. */
-export function hasClaudeOtel(settings: Record<string, unknown>): boolean {
-  const env = settings.env as Record<string, string> | undefined;
-  return env !== undefined && PHEEBS_OTEL_KEYS.some((key) => key in env);
+/** Whether the settings still carry env an older version wrote. The key names alone do not say
+ *  so: a developer may run their own OTel exporter, and this runs unprompted at a session
+ *  start. Only the pheebs token in the auth header proves it was ours; an older init always
+ *  wrote it beside every other key. */
+function hasClaudeOtel(settings: Record<string, unknown>): boolean {
+  const env = settings.env;
+  if (typeof env !== "object" || env === null) return false;
+  const headers = (env as Record<string, unknown>).OTEL_EXPORTER_OTLP_HEADERS;
+  return typeof headers === "string" && headers.includes(PHEEBS_BEARER);
 }
 
-/**
- * Mutates a Claude Code settings object's `env` block. When enabled AND both a backend and a
- * token are set, merges the pheebs OTel vars (pointing the exporter at the /otel proxy with a Bearer token);
- * otherwise removes exactly the keys pheebs manages, dropping `env` if it ends up empty.
- *
- * Returns whether the config (and with it the token) was written, because `enabled` alone does
- * not say: a caller that assumes it reports "wrote OTel config" over a file that has none, and
- * cannot tell whether the token now sits in the repo.
- */
-export function syncClaudeOtelEnv(
-  settings: Record<string, unknown>,
-  enabled: boolean,
-  developerHandle?: string,
-): boolean {
-  const env = (settings.env as Record<string, string> | undefined) ?? {};
-  const stored = readStoredToken();
+/** Removes the keys pheebs owned from `settings.env`, dropping `env` if it ends up empty.
+ *  Returns whether anything was removed. */
+export function stripClaudeOtelEnv(settings: Record<string, unknown>): boolean {
+  if (!hasClaudeOtel(settings)) return false;
 
-  if (enabled && hasBackend() && stored?.token) {
-    Object.assign(env, CLAUDE_OTEL_BASE, {
-      OTEL_EXPORTER_OTLP_ENDPOINT: otelBaseUrl(),
-      OTEL_EXPORTER_OTLP_HEADERS: `Authorization=Bearer ${stored.token}`,
-    });
-    // Identity in the observability backend lines up with events.developer (the token id)
-    // when resolved, falling back to the local handle.
-    const serviceId = stored.id ?? developerHandle;
-    if (serviceId) {
-      env.OTEL_RESOURCE_ATTRIBUTES = `service.instance.id=${serviceId}`;
-    }
-    settings.env = env;
-    return true;
-  }
+  const env = settings.env as Record<string, string>;
+  for (const key of PHEEBS_OTEL_KEYS) delete env[key];
 
-  for (const key of PHEEBS_OTEL_KEYS) {
-    delete env[key];
-  }
-
-  if (Object.keys(env).length === 0) {
-    delete settings.env;
-  } else {
-    settings.env = env;
-  }
-
-  return false;
+  if (Object.keys(env).length === 0) delete settings.env;
+  return true;
 }

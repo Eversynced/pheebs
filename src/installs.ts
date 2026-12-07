@@ -9,11 +9,10 @@ import { readJsonFile, restrictToOwner } from "./pheebs-store.js";
  * The paths `init` has written, so later commands can reach installs outside the current
  * directory.
  *
- * Project-local is the default scope, which means the exporter config — endpoint and Bearer
- * token — lives in a file per repo. Nothing else knows where those files are: `config unset
- * base-url` would leave every repo but this one still exporting to the old backend, and
- * `uninstall` would leave their hooks calling a binary that is gone. Deriving the set is not
- * possible, so it is recorded.
+ * Project-local is the default scope, which means the hooks live in a file per repo. Nothing
+ * else knows where those files are: `uninstall` would leave their hooks calling a binary that is
+ * gone, and the OTel cleanup would miss config an older version wrote there. Deriving the set is
+ * not possible, so it is recorded.
  *
  * Local only, and never part of an event: this is the developer's own map of their machine,
  * kept 0600 beside the token, and no path in it is ever sent anywhere. The carve-out for it
@@ -30,8 +29,8 @@ export interface InstallRecord {
 
 const TOOLS = new Set<string>([...Object.values(AI_TOOLS), ...LEGACY_TOOLS]);
 
-/** `tool` is checked against the real set because the consumers act on it: the resync writes
- *  the token into the path, and `uninstall` rewrites it in that tool's format. */
+/** `tool` is checked against the real set because the consumers act on it: the OTel cleanup
+ *  and `uninstall` both rewrite the path, `uninstall` in that tool's format. */
 function isRecord(entry: unknown): entry is InstallRecord {
   if (typeof entry !== "object" || entry === null) return false;
   const { tool, path } = entry as InstallRecord;

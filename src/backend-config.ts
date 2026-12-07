@@ -97,7 +97,6 @@ export function ensureConfig(): void {
 export const ingestUrl = (base = baseUrl()): string => `${base}/ingest`;
 export const ingestBatchUrl = (base = baseUrl()): string => `${base}/ingest/batch`;
 export const validateUrl = (): string => `${baseUrl()}/validate-token`;
-export const otelBaseUrl = (): string => `${baseUrl()}/otel`;
 export const classifyPromptUrl = (): string => `${baseUrl()}/classify-prompt`;
 export const insightsUrl = (): string => `${baseUrl()}/insights`;
 export const teamInsightsUrl = (): string => `${baseUrl()}/insights/team`;

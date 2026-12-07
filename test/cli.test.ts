@@ -8,13 +8,11 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { systemExe } from "../src/windows.js";
 import { cliPath, runHookRows, withPath } from "./hook-runner.js";
 
 type RunResult = { stdout: string; stderr: string; status: number };
@@ -339,6 +337,12 @@ function runIn(
   return { stdout: result.stdout ?? "", stderr: result.stderr ?? "", status: result.status ?? 1 };
 }
 
+const OLD_OTEL_ENV = {
+  CLAUDE_CODE_ENABLE_TELEMETRY: "1",
+  OTEL_EXPORTER_OTLP_ENDPOINT: "https://old.test/otel",
+  OTEL_EXPORTER_OTLP_HEADERS: "Authorization=Bearer pheebs_test_token",
+};
+
 // The scope default is what `pheebs init` picks with no flags, so it is only meaningful
 // end-to-end: run the built CLI in a throwaway HOME + cwd and see which file it wrote.
 describe("init and doctor scope", () => {
@@ -392,20 +396,36 @@ describe("init and doctor scope", () => {
     expect(result.stderr).not.toContain("fires twice");
   });
 
-  it("does not claim it wrote OTel config when no backend makes it inert", () => {
-    const result = runScoped("init");
-
-    expect(result.stdout).not.toContain("wrote OTel config");
-    expect(result.stderr).toContain("no backend endpoint is set");
-  });
-
-  it("reports OTel written once the endpoint and token are both set", () => {
+  it("writes no OTel env even with a backend and token set", () => {
     runScoped("config", "set", "base-url", "https://example.invalid");
     runScoped("config", "set", "token", "pheebs_test_token");
     const result = runScoped("init");
 
-    expect(result.stdout).toContain("wrote OTel config");
-    expect(result.stderr).not.toContain("stays inactive");
+    const raw = readFileSync(join(cwd, ".claude", "settings.local.json"), "utf-8");
+    expect(JSON.parse(raw).env).toBeUndefined();
+    expect(raw).not.toContain("pheebs_test_token");
+    expect(result.stdout).not.toContain("OTel");
+    expect(result.stderr).not.toContain("OTel");
+  });
+
+  it("init removes OTel env an older version left in the file, keeping the user's own env", () => {
+    runScoped("init");
+    const path = join(cwd, ".claude", "settings.local.json");
+    const settings = JSON.parse(readFileSync(path, "utf-8"));
+    settings.env = { ...OLD_OTEL_ENV, MY_VAR: "keep" };
+    writeFileSync(path, JSON.stringify(settings));
+
+    runScoped("init");
+
+    const after = JSON.parse(readFileSync(path, "utf-8"));
+    expect(after.env).toEqual({ MY_VAR: "keep" });
+  });
+
+  it("still accepts --no-otel so an old script keeps working", () => {
+    const result = runScoped("init", "--no-otel");
+
+    expect(result.status).toBe(0);
+    expect(existsSync(join(cwd, ".claude", "settings.local.json"))).toBe(true);
   });
 
   it("includes project-local settings in the default check", () => {
@@ -610,18 +630,35 @@ describe("CLAUDE_CONFIG_DIR", () => {
     expect(existsSync(join(cwd, "rel-config", "settings.json"))).toBe(true);
   });
 
-  it("config set writes the exporter env into the file there", () => {
-    run("init", "--global", "--no-otel");
-    run("config", "set", "base-url", "https://example.invalid");
-    run("config", "set", "token", "pheebs_test_token");
-    run("init", "--global");
-
-    const env = JSON.parse(readFileSync(join(configDir, "settings.json"), "utf-8")).env;
-    expect(env.CLAUDE_CODE_ENABLE_TELEMETRY).toBe("1");
+  it("the OTel cleanup strips an old exporter env from the file there", () => {
+    const settingsPath = join(configDir, "settings.json");
+    writeFileSync(settingsPath, JSON.stringify({ env: OLD_OTEL_ENV }));
 
     run("config", "set", "base-url", "https://other.invalid");
-    const resynced = JSON.parse(readFileSync(join(configDir, "settings.json"), "utf-8")).env;
-    expect(resynced.OTEL_EXPORTER_OTLP_ENDPOINT).toContain("https://other.invalid");
+
+    expect(JSON.parse(readFileSync(settingsPath, "utf-8")).env).toBeUndefined();
+  });
+
+  it("the OTel cleanup also reaches ~/.claude when it holds a pheebs hook", () => {
+    runIn(cwd, home, ["init", "--global"], { path: join(home, "no-bin") });
+    const settingsPath = join(home, ".claude", "settings.json");
+    const settings = JSON.parse(readFileSync(settingsPath, "utf-8"));
+    writeFileSync(settingsPath, JSON.stringify({ ...settings, env: OLD_OTEL_ENV }));
+    rmSync(join(home, ".pheebs", "installs.json"), { force: true });
+
+    run("config", "set", "base-url", "https://other.invalid");
+
+    expect(JSON.parse(readFileSync(settingsPath, "utf-8")).env).toBeUndefined();
+  });
+
+  it("the OTel cleanup leaves another account's ~/.claude alone when it holds no pheebs hook", () => {
+    const foreign = join(home, ".claude", "settings.json");
+    mkdirSync(join(home, ".claude"), { recursive: true });
+    writeFileSync(foreign, JSON.stringify({ env: OLD_OTEL_ENV }));
+
+    run("config", "set", "base-url", "https://other.invalid");
+
+    expect(JSON.parse(readFileSync(foreign, "utf-8")).env).toEqual(OLD_OTEL_ENV);
   });
 
   it("falls back to ~/.claude when the variable is empty, as Claude Code does", () => {
@@ -653,21 +690,9 @@ describe("init from $HOME", () => {
 
     expect(result.stderr).toContain("fires twice");
   });
-
-  it("still keeps the token out of git when $HOME is a dotfiles repo", () => {
-    execFileSync("git", ["init", "-q"], { cwd: home, stdio: "ignore" });
-    runFromHome("config", "set", "base-url", "https://example.invalid");
-    runFromHome("config", "set", "token", "pheebs_test_token");
-
-    const result = runFromHome("init");
-
-    expect(result.stderr).toContain(".git/info/exclude");
-    const status = execFileSync("git", ["status", "--porcelain"], { cwd: home, encoding: "utf-8" });
-    expect(status).not.toContain("settings.local.json");
-  });
 });
 
-// The default scope puts hooks and the token in a file per repo, so the commands that clear
+// The default scope puts hooks in a file per repo, so the commands that clear
 // or rewrite them have to reach repos they were not run from.
 describe("installs outside the current directory", () => {
   let home: string;
@@ -710,65 +735,72 @@ describe("installs outside the current directory", () => {
     expect(JSON.parse(readFileSync(settingsOf(repoB), "utf-8")).hooks).toBeUndefined();
   });
 
-  it("clearing the endpoint strips the exporter config from every repo, not just this one", () => {
-    run(home, "config", "set", "base-url", "https://example.invalid");
-    run(home, "config", "set", "token", "pheebs_test_token");
+  const seedOldOtel = (repo: string) => {
+    const settings = JSON.parse(readFileSync(settingsOf(repo), "utf-8"));
+    settings.env = { ...OLD_OTEL_ENV };
+    writeFileSync(settingsOf(repo), JSON.stringify(settings));
+  };
+
+  const expectNoOtel = (repo: string) => {
+    const raw = readFileSync(settingsOf(repo), "utf-8");
+    expect(raw).not.toContain("OTEL_");
+    expect(raw).not.toContain("pheebs_test_token");
+  };
+
+  it.each([
+    ["clearing the endpoint", ["config", "unset", "base-url"]],
+    ["clearing the token", ["config", "unset", "token"]],
+    ["changing the endpoint", ["config", "set", "base-url", "https://example.invalid"]],
+  ])("%s strips old OTel env from every repo, not just this one", (_label, command) => {
     run(repoA, "init");
     run(repoB, "init");
+    seedOldOtel(repoA);
+    seedOldOtel(repoB);
 
-    // Precondition: the token really did land in a repo-local file.
-    expect(readFileSync(settingsOf(repoA), "utf-8")).toContain("pheebs_test_token");
+    run(home, ...command);
 
-    run(home, "config", "unset", "base-url");
-
-    for (const repo of [repoA, repoB]) {
-      const env = JSON.parse(readFileSync(settingsOf(repo), "utf-8")).env ?? {};
-      expect(env.OTEL_EXPORTER_OTLP_ENDPOINT).toBeUndefined();
-      expect(env.OTEL_EXPORTER_OTLP_HEADERS).toBeUndefined();
-    }
+    expectNoOtel(repoA);
+    expectNoOtel(repoB);
   });
 
-  it("clearing the token strips the exporter config from every repo", () => {
-    run(home, "config", "set", "base-url", "https://example.invalid");
-    run(home, "config", "set", "token", "pheebs_test_token");
+  it("never writes OTel env into a repo when the endpoint or token is set", () => {
     run(repoA, "init");
-    run(repoB, "init");
-    expect(readFileSync(settingsOf(repoA), "utf-8")).toContain("pheebs_test_token");
-
-    run(home, "config", "unset", "token");
-
-    for (const repo of [repoA, repoB]) {
-      expect(readFileSync(settingsOf(repo), "utf-8")).not.toContain("pheebs_test_token");
-    }
-  });
-
-  it("never turns OTel on in a repo that installed with --no-otel", () => {
-    // The resync re-applies the gate with enabled=true. If it does not first check that the
-    // file already opted in, `config set base-url` writes the token into a repo that
-    // deliberately kept it out.
-    run(repoA, "init", "--no-otel");
     run(home, "config", "set", "token", "pheebs_test_token");
-
     run(home, "config", "set", "base-url", "https://example.invalid");
 
-    const settings = JSON.parse(readFileSync(settingsOf(repoA), "utf-8"));
-    expect(settings.env).toBeUndefined();
+    expect(JSON.parse(readFileSync(settingsOf(repoA), "utf-8")).env).toBeUndefined();
   });
 
-  it("strips a stale endpoint from an install that predates the registry", () => {
-    run(home, "config", "set", "base-url", "https://example.invalid");
-    run(home, "config", "set", "token", "pheebs_test_token");
+  it("strips old OTel env from an install that predates the registry", () => {
     run(repoA, "init");
-    expect(readFileSync(settingsOf(repoA), "utf-8")).toContain("pheebs_test_token");
+    seedOldOtel(repoA);
 
-    // Every v1.0.0 `init --project` install has no registry entry; the current directory has
-    // to be reached anyway.
     rmSync(join(home, ".pheebs", "installs.json"), { force: true });
     run(repoA, "config", "unset", "base-url");
 
-    const env = JSON.parse(readFileSync(settingsOf(repoA), "utf-8")).env ?? {};
-    expect(env.OTEL_EXPORTER_OTLP_ENDPOINT).toBeUndefined();
-    expect(env.OTEL_EXPORTER_OTLP_HEADERS).toBeUndefined();
+    expectNoOtel(repoA);
+  });
+
+  it("uninstall strips old OTel env along with the hooks", () => {
+    run(repoA, "init");
+    seedOldOtel(repoA);
+
+    run(home, "uninstall");
+
+    const settings = JSON.parse(readFileSync(settingsOf(repoA), "utf-8"));
+    expect(settings.hooks).toBeUndefined();
+    expectNoOtel(repoA);
+  });
+
+  it("a session start strips old OTel env from every recorded install", () => {
+    run(repoA, "init");
+    seedOldOtel(repoA);
+
+    runHookRows(["hook", "session_started"], { session_id: "s-1", source: "startup" }, undefined, {
+      home,
+    });
+
+    expectNoOtel(repoA);
   });
 
   it("keeps the registry entry for a repo it could not clear", () => {
@@ -782,58 +814,5 @@ describe("installs outside the current directory", () => {
     const paths = registry.map((e: { path: string }) => e.path);
     expect(paths).toContain(settingsOf(repoB));
     expect(paths).not.toContain(settingsOf(repoA));
-  });
-
-  it("restricts a token-bearing settings file to its owner", () => {
-    run(home, "config", "set", "base-url", "https://example.invalid");
-    run(home, "config", "set", "token", "pheebs_test_token");
-    run(repoA, "init");
-
-    if (process.platform === "win32") {
-      // No mode bits on Windows: owner-only is a protected ACL, read as SDDL so accounts are
-      // compared by SID rather than by locale-dependent names. SYSTEM and Administrators may keep
-      // access, as root does under 0600 and as Windows OpenSSH allows for a private key.
-      const sid = execFileSync(systemExe("whoami.exe"), ["/user", "/fo", "csv", "/nh"], {
-        encoding: "utf-8",
-      }).match(/S-1-\d+(?:-\d+)+/)?.[0];
-      const saved = join(home, "acl.txt");
-      execFileSync(systemExe("icacls.exe"), [settingsOf(repoA), "/save", saved]);
-      const raw = readFileSync(saved);
-      const sddl = raw.includes(0) ? raw.toString("utf16le") : raw.toString("utf-8");
-      const dacl = sddl.match(/D:([A-Z]*)((?:\([^)]*\))+)/);
-      const aces = [...(dacl?.[2] ?? "").matchAll(/\(([^)]*)\)/g)].map((m) => m[1].split(";"));
-      // SDDL writes the built-in Administrator account, which hosted CI runs as, as `LA`.
-      const isUser = (who: string) => who === sid || (who === "LA" && !!sid?.endsWith("-500"));
-      expect(dacl?.[1], sddl).toContain("P");
-      expect(
-        aces.filter((ace) => ace[1].includes("ID")),
-        sddl,
-      ).toEqual([]);
-      expect(
-        aces.filter((ace) => !isUser(ace[5]) && ace[5] !== "SY" && ace[5] !== "BA"),
-        sddl,
-      ).toEqual([]);
-      expect(
-        aces.some((ace) => isUser(ace[5]) && ace[2] === "FA"),
-        sddl,
-      ).toBe(true);
-    } else {
-      expect(statSync(settingsOf(repoA)).mode & 0o077).toBe(0);
-    }
-  });
-
-  it("keeps a token-bearing project config out of git", () => {
-    execFileSync("git", ["init", "-q"], { cwd: repoA, stdio: "ignore" });
-    run(home, "config", "set", "base-url", "https://example.invalid");
-    run(home, "config", "set", "token", "pheebs_test_token");
-
-    const result = run(repoA, "init");
-
-    expect(result.stderr).toContain(".git/info/exclude");
-    const status = execFileSync("git", ["status", "--porcelain"], {
-      cwd: repoA,
-      encoding: "utf-8",
-    });
-    expect(status).not.toContain(".claude");
   });
 });
