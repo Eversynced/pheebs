@@ -241,8 +241,9 @@ print it.
 
 With no backend endpoint set, or with `--local`, the command makes no request at all. It reads
 `~/.pheebs/logs/` and computes the Repertoire section and verification coverage on your machine
-([`src/insights-local.ts`](./src/insights-local.ts)); what it reads is held in memory to count
-and is not written anywhere.
+([`src/insights-local.ts`](./src/insights-local.ts) reads the log and
+[`@eversynced/pheebs-core`](https://github.com/Eversynced/pheebs-core) computes the report); what it
+reads is held in memory to count and is not written anywhere.
 
 ## See it for yourself
 
