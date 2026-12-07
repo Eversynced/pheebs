@@ -537,7 +537,7 @@ shape of the answer.
 ## Building one
 
 Start from [`examples/backend-node/server.js`](../examples/backend-node/server.js) — it implements
-all four required routes, serves the optional `/ingest/batch` idempotently on `event_id`, answers
+all three required routes, serves the optional `/ingest/batch` idempotently on `event_id`, answers
 `/insights` with `enabled: false`, leaves `/insights/team` unimplemented so it falls through to a
 `404`, appends to JSONL, and runs with `node server.js`. Point a client at it:
 

@@ -4,7 +4,7 @@ Two things live here: a backend you can run, and rows a client actually produced
 
 ## `backend-node/` — a Pheebs backend in one file
 
-Implements all four required routes from [`../openapi.yaml`](../openapi.yaml) with no
+Implements all three required routes from [`../openapi.yaml`](../openapi.yaml) with no
 dependencies, so you can point a real client at it and watch events land. The optional
 `GET /insights` reports every section as `enabled: false` with a reason, which is what a backend
 that computes none of them should say:
