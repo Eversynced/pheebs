@@ -129,10 +129,10 @@ so run `npm run build` before the CLI tests mean anything.
 | `src/hooks/role.ts` | `classifyRole` over the `AGENT_ROLES` table. |
 | `src/scanner.ts` | Project-scoped scan for AI-config artifacts. Records presence and counts, never paths or contents, never user-level config, never git history. |
 | `src/commands/init.ts` | Hook registration, merging and deduplicating into Claude Code's settings file. |
-| `src/commands/uninstall.ts` | Clears hooks and any old exporter config from both derived scopes plus every recorded install, and an old Cursor or Codex install through `src/legacy.ts`. Best-effort per file, and forgets only the paths it actually cleared. |
+| `src/commands/uninstall.ts` | Clears hooks and exporter config from both derived scopes (including `~/.claude` when `CLAUDE_CONFIG_DIR` points elsewhere and it holds a pheebs hook) plus every recorded install, and an old Cursor or Codex install through `src/legacy.ts`. Best-effort per file, and forgets only the paths it actually cleared. |
 | `src/legacy.ts` | Where an old Cursor or Codex install is cleared: their config paths and the removal of pheebs entries (and Codex's `[otel]` table) from them. Writes no hook. The scanner still reads their repo files. |
 | `src/commands/doctor.ts` | Presence check via `isPheebsEntry`. Checks both scopes unless one is named, because either is a real install and a double install fails the check. |
-| `src/commands/path.ts` | `resolveSettingsPath(project)`, the one place Claude Code config-file locations are resolved. |
+| `src/commands/path.ts` | `resolveSettingsPath(project)`, the one place Claude Code config-file locations are resolved, and `claudeConfigDir`, the one reader of `CLAUDE_CONFIG_DIR` (empty is unset, relative resolves against the cwd). `userSettingsPaths` adds `~/.claude` for `uninstall` and the OTel cleanup when it holds a pheebs hook. |
 | `src/otel.ts`, `src/otel-cleanup.ts` | Removal only: the OTel env an older `init` wrote into Claude Code's settings, found through the registry plus the derived paths. Runs at a session start, on `init`, `uninstall`, and a change to the endpoint or token. Delete both once no supported client version can have written it. `--no-otel` is an accepted no-op. |
 | `src/backend-config.ts` | `~/.pheebs/config.json`. `hasBackend()` is the gate every network path checks. |
 | `src/installs.ts` | `~/.pheebs/installs.json`, the paths `init` wrote. Project-local is the default scope, so the hooks live in a file per repo and nothing else knows where those are. Local only, never part of an event. |

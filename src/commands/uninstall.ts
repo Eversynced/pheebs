@@ -16,7 +16,7 @@ import {
 import { stripClaudeOtelEnv } from "../otel.js";
 import { removeOutbox } from "../outbox.js";
 import { removeSessions } from "../usage-sessions.js";
-import { resolveSettingsPath } from "./path.js";
+import { resolveSettingsPath, userSettingsPaths } from "./path.js";
 
 /** Hooks removed by hand or by an earlier run can leave an older install's exporter config. */
 function stripOtelOnly(settingsPath: string, settings: Record<string, unknown>): void {
@@ -98,7 +98,9 @@ function removeFrom(tool: AiTool | LegacyTool, settingsPath: string): boolean {
 export async function runUninstall(): Promise<void> {
   const targets = new Map<string, AiTool | LegacyTool>();
 
-  targets.set(resolveSettingsPath(false).path, AI_TOOLS.CLAUDE_CODE);
+  for (const path of userSettingsPaths()) {
+    targets.set(path, AI_TOOLS.CLAUDE_CODE);
+  }
   targets.set(resolveSettingsPath(true).path, AI_TOOLS.CLAUDE_CODE);
   for (const { tool, path } of legacyConfigPaths()) {
     targets.set(path, tool);

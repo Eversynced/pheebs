@@ -1,7 +1,6 @@
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { tmpdir } from "node:os";
 import {
   CODEBOOK,
   CODEBOOK_VERSION,
@@ -10,6 +9,7 @@ import {
   MODEL,
   TASK_SCOPES,
 } from "./codebook.js";
+import { claudeConfigDir, resolveSettingsPath } from "./commands/path.js";
 import { RECURSION_GUARD_ENV } from "./hooks/types.js";
 import { PHEEBS_OTEL_KEYS } from "./otel.js";
 import type { ClassifyResult } from "./transport.js";
@@ -58,6 +58,9 @@ function childEnv(): NodeJS.ProcessEnv {
     if (key.startsWith("OTEL_") || STRIPPED_KEYS.has(key)) continue;
     env[key] = value;
   }
+  // The child runs from the temp folder, so a relative value would resolve there, not where the
+  // session read it.
+  if (env.CLAUDE_CONFIG_DIR) env.CLAUDE_CONFIG_DIR = claudeConfigDir();
   env[RECURSION_GUARD_ENV] = "1";
   return env;
 }
@@ -154,8 +157,7 @@ export async function canRunClaude(): Promise<boolean> {
 export function alternateAuthSources(): string[] {
   let settings: { apiKeyHelper?: unknown; env?: Record<string, unknown> } = {};
   try {
-    const dir = process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
-    settings = JSON.parse(readFileSync(join(dir, "settings.json"), "utf-8")) ?? {};
+    settings = JSON.parse(readFileSync(resolveSettingsPath(false).path, "utf-8")) ?? {};
   } catch {}
   const found = AUTH_KEYS.filter((key) => process.env[key] || settings.env?.[key]);
   if (settings.apiKeyHelper) found.push("apiKeyHelper");

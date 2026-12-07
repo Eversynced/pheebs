@@ -7,7 +7,7 @@ export default defineConfig({
     testTimeout: 15_000,
     include: ["test/**/*.test.ts"],
     globalSetup: ["./test/global-setup.ts"],
-    setupFiles: ["./test/git-env.ts"],
+    setupFiles: ["./test/git-env.ts", "./test/claude-env.ts"],
     coverage: {
       provider: "v8",
       include: ["src/**/*.ts"],
