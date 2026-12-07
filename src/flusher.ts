@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { baseUrl, hasBackend, ingestBatchUrl, ingestUrl } from "./backend-config.js";
 import { resolveLogPath } from "./config.js";
 import { getDeveloperHandle } from "./developer-id.js";
@@ -612,14 +612,8 @@ export async function runFlush({ linger = false }: { linger?: boolean } = {}): P
   };
 
   for (let first = true; ; first = false) {
-    let lock: Lock | undefined;
-    try {
-      lock = tryAcquireLock(ctx.dir);
-    } catch {
-      return "nothing sent: the send queue's folder cannot be written";
-    }
-    if (!lock)
-      return first ? "a background flusher is already sending the queue" : summary(ctx.dir);
+    const lock = tryAcquireLock(ctx.dir);
+    if (!lock) return first ? notTaken(ctx.dir) : summary(ctx.dir);
     let recheck = false;
     try {
       discardOtherScopes(scope);
@@ -631,6 +625,14 @@ export async function runFlush({ linger = false }: { linger?: boolean } = {}): P
     }
     if (!recheck || listPending(ctx.dir).length === 0) return summary(ctx.dir);
   }
+}
+
+// The lock is not taken for two reasons: another flusher holds it, or the queue folder is gone
+// after uninstall, which the lock taker leaves gone rather than revive.
+function notTaken(dir: string): string {
+  return existsSync(dir)
+    ? "a background flusher is already sending the queue"
+    : "the send queue is empty";
 }
 
 function summary(dir: string): string {
