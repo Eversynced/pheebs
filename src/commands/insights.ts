@@ -9,6 +9,7 @@ import { type RenderOptions, renderInsights } from "../insights-render.js";
 import { normalizeTeam } from "../insights-team-normalize.js";
 import { renderTeamInsights } from "../insights-team-render.js";
 import { LOCAL_ENDPOINT, readLocalUsage, usageEndpoint } from "../local-usage.js";
+import { PRICE_DATA_AS_OF, pricer } from "../prices.js";
 
 type Env = Record<string, string | undefined>;
 
@@ -140,6 +141,7 @@ async function runLocal(days: number, json: boolean): Promise<void> {
     // Only labels the developer's own classifier wrote count: a backend's classifier is not
     // vouched for here.
     gatedClassifiers: new Set([LOCAL_CLASSIFIER_VERSION]),
+    prices: { pricer, asOf: PRICE_DATA_AS_OF },
   });
   if (json) {
     process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);

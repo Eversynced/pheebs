@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { LOCAL_CLASSIFIER_VERSION } from "../src/classify-local.js";
+import { PRICE_DATA_AS_OF } from "../src/prices.js";
 
 // End to end through the built CLI with no backend: a hook records the session, and the local
 // report reads its transcript into the log and judges the model signals from it.
@@ -67,7 +68,7 @@ function startSession(): void {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 30);
 }
 
-function transcript(model = "claude-opus-5-5"): void {
+function transcript(model = "claude-opus-5-5", input = 11, output = 7): void {
   mkdirSync(join(home, ".claude", "projects", "proj"), { recursive: true });
   const line = JSON.stringify({
     type: "assistant",
@@ -77,7 +78,7 @@ function transcript(model = "claude-opus-5-5"): void {
       id: "m1",
       model,
       content: [{ type: "text", text: "CANARY-prompt-text" }],
-      usage: { input_tokens: 11, output_tokens: 7 },
+      usage: { input_tokens: input, output_tokens: output },
     },
   });
   writeFileSync(join(home, ".claude", "projects", "proj", `${SESSION}.jsonl`), `${line}\n`);
@@ -140,6 +141,18 @@ describe.skipIf(process.platform === "win32")("pheebs insights --local without a
     rmSync(join(home, ".pheebs", "sessions", "usage-state.json"), { force: true });
     report();
     expect(usageRows()).toHaveLength(1);
+  });
+
+  it("prices the model fit from the bundled prices, with the date they are as of", () => {
+    startSession();
+    transcript("claude-opus-5-5", 1_000_000, 100_000);
+    prompts(LOCAL_CLASSIFIER_VERSION);
+    pheebs(["hook", "session_end"], { session_id: SESSION });
+    const priced = report().sections.judgement_signals.model_fit.priced;
+    expect(priced.savings).toEqual([{ model: "claude-sonnet-5-5", usd: 3, sessions: 1 }]);
+    expect(priced.unpriced).toBe(0);
+    expect(priced.price_data.as_of).toBe(PRICE_DATA_AS_OF);
+    expect(priced.basis).toContain("list-price");
   });
 
   it("trusts only the local classifier's labels", () => {
