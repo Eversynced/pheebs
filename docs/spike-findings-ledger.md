@@ -45,6 +45,15 @@ privacy line.
 
 ## Findings
 
+### 2026-12-11: `@pydantic/genai-prices` 0.3.0 prices Claude models by day, by tier, and from an input total that includes cache [Status: CONFIRMED on the bundled data of 0.3.0]
+
+- **Tool(s):** claude_code
+- **Hook / event:** none; a price table read by `src/prices.ts`
+- **Claim (doc/assumption):** a model id from the log prices as it stands, plain input and cache are separate totals, and one price applies per model.
+- **Finding:** `input_tokens` is the total, cache reads and writes included, so plain input is added back to them before the call. A model id with the context-window suffix (`[1m]`) has no price. Some models carry tiered rates (`TieredPrices`, by request size), which a session's total cannot select, and some change rate on a date (one 4.x opus moves from tiered to flat on 2026-03-13), so the day matters. The bundle carries no date of its own.
+- **Method:** `calcPrice` over million-token inputs with and without cache, for each of the models the table covers, at dates either side of the change.
+- **Impact:** `src/prices.ts` strips the suffix, adds cache to the input total, prices on the session's day, prices a tiered model at its cheapest tier for what ran and its dearest for a cheaper candidate, so a saving is a floor, and gives no price to an unknown model; the date reported is the pinned release's publish day.
+
 ### 2026-12-04: Claude Code reads `CLAUDE_CONFIG_DIR` with a truthiness test and uses a relative value as given [Status: CONFIRMED on one build]
 
 - **Tool(s):** claude_code

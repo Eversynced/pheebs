@@ -226,6 +226,18 @@ the backend's optional `GET /insights` route instead, over the backend's window.
 A section that cannot be produced says so in one line and gives the reason, rather than reporting a
 zero that reads like a measurement.
 
+The judgement signals that need prompt labels count only the labels the local classifier wrote, so
+turn it on with `pheebs config set classify local`. Model fit and its list-price comparison also
+need token usage, which `pheebs insights` reads from the transcripts of finished sessions on your
+machine. The comparison states the date of the prices it used and leaves out a model it cannot
+price.
+
+A prompt the local classifier did not label counts as no signal: never a pushback, a repair, a
+check or a challenge. A session with prompts but none labeled was not measured, so the pushback
+rate, the refinement ratio and the wholesale-accept rate leave it out. A session with some labeled
+prompts stays in, so the pushback rate reads as a lower bound and the wholesale-accept rate as an
+upper bound, and the report says how many sessions could move them.
+
 Managers can read the same model across their tenant:
 
 ```bash

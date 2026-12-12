@@ -426,6 +426,14 @@ A saving can also be negative. Cache-read pricing does not scale with the model 
 cache-heavy session a cheaper model can cost more. Do not assume the figure is positive. A row
 summed over zero sessions is zero, though, never negative.
 
+The local report (`pheebs insights --local`) is stricter. It prices a model priced by tier at its
+cheapest tier for what ran and its dearest for a cheaper candidate, so tiering never overstates a
+saving, and it lists only a saving above zero. It also carries `undecided`, `unpriced` and
+`price_data`, which are local only and not part of this contract. So is `with_unlabeled` on
+`pushback_rate` and `wholesale_accept`, which counts the sessions that also have a prompt without a
+local label, and on `repair_attribution`, which counts the sessions left out that would be
+repair-heavy if those prompts were repairs.
+
 **Claude Code only.** The numbers come from joining per-session token counts to prices, and
 only Claude Code emits that telemetry. For a developer whose log has no such sessions there is
 nothing to compute, and `available: false` with `insufficient_data` beats a report of zeros, which

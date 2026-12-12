@@ -5,13 +5,12 @@
 // What comes out is a structure the renderer can be simple and total over, and the renderer does
 // no guarding of its own.
 
-// The last two are the client's own, for what the local report cannot compute. They are never read
-// from a backend, which is the one place they would be false.
+// The last two are the local report's own, for a signal this machine could not compute yet. They are
+// never read from a backend, which has its own classifier and its own usage.
 export type Reason =
   | "no_consent"
   | "not_implemented"
   | "insufficient_data"
-  | "needs_backend"
   | "needs_classifier_gate"
   | "no_usage";
 
@@ -42,11 +41,17 @@ export interface Signal {
   /** Empty when absent and when unusable; `trendUnusable` tells the two apart. */
   trend: number[];
   trendUnusable: boolean;
+  /** Local report only: sessions counted that also hold a prompt without a gated label. */
+  unlabeled?: number;
+  /** Which way those prompts can move the value, and so which way it can be wrong. */
+  bound?: "lower" | "upper";
 }
 
 /** The fit rate's own denominator and both directions of miss. */
 export interface Fit {
   sessions?: number;
+  /** Sessions the log could not judge, which are in neither the rate nor the split. */
+  undecided?: number;
   fit: number;
   overProvisioned: number;
   underPowered: number;
@@ -58,6 +63,8 @@ export interface Fit {
  */
 export interface Attribution {
   sessions?: number;
+  /** Local report only: left-out sessions that would be repair-heavy if their unlabeled prompts were repairs. */
+  withUnlabeled?: number;
   context: number;
   model: number;
   taskDifficulty: number;
@@ -69,6 +76,9 @@ export interface Row {
 }
 
 export interface Cost {
+  /** Sessions a cheaper model would have served that the prices could not cover. */
+  unpriced?: number;
+  priceData?: { asOf: string; stale: boolean };
   basis: string;
   basisSupplied: boolean;
   classes: Row[];
@@ -122,7 +132,7 @@ export const FALLBACK_BASIS =
   "no basis supplied by this backend, so this is not money already saved";
 
 const REASONS: Reason[] = ["no_consent", "not_implemented", "insufficient_data"];
-const LOCAL_REASONS: Reason[] = [...REASONS, "needs_backend", "needs_classifier_gate", "no_usage"];
+const LOCAL_REASONS: Reason[] = [...REASONS, "needs_classifier_gate", "no_usage"];
 
 export const SIGNALS: [string, string][] = [
   ["verification_coverage", "Verification coverage"],
@@ -131,6 +141,13 @@ export const SIGNALS: [string, string][] = [
   ["wholesale_accept", "Wholesale-accept rate"],
   ["model_fit", "Model-fit rate"],
 ];
+
+// An unlabeled prompt is never a pushback and never a challenge, so the first can only read low and
+// the second only high.
+const BOUNDS: Record<string, Signal["bound"]> = {
+  pushback_rate: "lower",
+  wholesale_accept: "upper",
+};
 
 const SECTIONS = ["repertoire", "judgement_signals"];
 
@@ -274,7 +291,7 @@ function repertoireOf(
   };
 }
 
-function signalsOf(section: Record<string, unknown>): Signal[] {
+function signalsOf(section: Record<string, unknown>, local: boolean): Signal[] {
   return SIGNALS.flatMap(([key, name]) => {
     const raw = section[key];
     if (!isRecord(raw)) return [];
@@ -287,6 +304,11 @@ function signalsOf(section: Record<string, unknown>): Signal[] {
         teamMedian: num(raw.team_median),
         trend,
         trendUnusable: unusable,
+        ...(local &&
+          Object.hasOwn(BOUNDS, key) && {
+            unlabeled: count(raw.with_unlabeled),
+            bound: BOUNDS[key],
+          }),
       },
     ];
   });
@@ -308,7 +330,7 @@ function unavailableOf(section: Record<string, unknown>): Unavailable[] {
  * together, and half a split printed as a whole one would show over-provisioning as the only way
  * to miss — which is the reading this signal exists to prevent.
  */
-function fitOf(section: Record<string, unknown>): Fit | undefined {
+function fitOf(section: Record<string, unknown>, local: boolean): Fit | undefined {
   const raw = section.model_fit;
   if (!isRecord(raw)) return undefined;
   const split = raw.split;
@@ -319,14 +341,20 @@ function fitOf(section: Record<string, unknown>): Fit | undefined {
   const under = count(split.under_powered);
   if (fit === undefined || over === undefined || under === undefined) return undefined;
 
-  return { sessions: count(raw.sessions), fit, overProvisioned: over, underPowered: under };
+  return {
+    sessions: count(raw.sessions),
+    undecided: local ? count(raw.undecided) : undefined,
+    fit,
+    overProvisioned: over,
+    underPowered: under,
+  };
 }
 
 /**
  * All three readings or none, as with the fit split: a reading left out moves its sessions somewhere
  * the reader cannot see. Shared with the team view, which carries the same block.
  */
-export function attributionOf(raw: unknown): Attribution | undefined {
+export function attributionOf(raw: unknown, local = false): Attribution | undefined {
   if (!isRecord(raw) || !isRecord(raw.split)) return undefined;
   const { split } = raw;
   const context = count(split.context);
@@ -335,10 +363,26 @@ export function attributionOf(raw: unknown): Attribution | undefined {
   if (context === undefined || model === undefined || taskDifficulty === undefined) {
     return undefined;
   }
-  return { sessions: count(raw.sessions), context, model, taskDifficulty };
+  return {
+    sessions: count(raw.sessions),
+    ...(local && { withUnlabeled: count(raw.with_unlabeled) }),
+    context,
+    model,
+    taskDifficulty,
+  };
 }
 
-function costOf(section: Record<string, unknown>): { data: Cost; dropped: number } {
+const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+
+/** The day the prices were current. Anything but a plain date is dropped, since it is printed. */
+function priceDataOf(raw: unknown): Cost["priceData"] {
+  if (!isRecord(raw) || typeof raw.as_of !== "string" || !DAY.test(raw.as_of)) return undefined;
+  // The pattern alone lets a 31st through in a month that has none.
+  if (new Date(`${raw.as_of}T00:00:00Z`).toISOString().slice(0, 10) !== raw.as_of) return undefined;
+  return { asOf: raw.as_of, stale: raw.stale === true };
+}
+
+function costOf(section: Record<string, unknown>, local: boolean): { data: Cost; dropped: number } {
   const classes = rows(section.sessions_by_recommended_class);
   const savings = rows(section.savings);
   const scopes = rows(section.scope_distribution);
@@ -354,6 +398,8 @@ function costOf(section: Record<string, unknown>): { data: Cost; dropped: number
   return {
     dropped: classes.dropped + savings.dropped + scopes.dropped,
     data: {
+      unpriced: local ? count(section.unpriced) : undefined,
+      priceData: local ? priceDataOf(section.price_data) : undefined,
       basis: supplied || FALLBACK_BASIS,
       basisSupplied: supplied !== "",
       classes: classes.taken.map((c) => ({ label: label(c.class), amount: count(c.sessions) })),
@@ -389,30 +435,32 @@ function bodyOf(
   }
   const body: Body = {
     kind: "signals",
-    data: signalsOf(section),
-    fit: fitOf(section),
-    attribution: attributionOf(section.repair_attribution),
+    data: signalsOf(section, local),
+    fit: fitOf(section, local),
+    attribution: attributionOf(section.repair_attribution, local),
   };
   if (local) body.unavailable = unavailableOf(section);
   return { body, dropped: 0 };
 }
 
 /**
- * `model_fit.priced` as its own block. It carries `available` rather than the section-level
- * `enabled`, because the section it sits in can be on while pricing is off, and an absent
- * `priced` is a backend that does not price at all rather than one withholding a figure.
+ * `model_fit.priced` as its own block. A backend's carries `available` rather than the
+ * section-level `enabled`, because the section it sits in can be on while pricing is off, and an
+ * absent `priced` is a backend that does not price at all rather than one withholding a figure. The
+ * local report has no such flag: it adds the block only when it could price, so a present one is
+ * available.
  */
-function pricedSection(raw: unknown): Section | undefined {
+function pricedSection(raw: unknown, local: boolean): Section | undefined {
   if (!isRecord(raw) || raw.enabled !== true) return undefined;
   const fit = isRecord(raw.model_fit) ? raw.model_fit : undefined;
   const priced = fit === undefined ? undefined : fit.priced;
   if (!isRecord(priced)) return undefined;
 
-  if (priced.available !== true) {
-    const body: Body = { kind: "unavailable", reason: reasonOf(priced.reason) };
+  if (local ? priced.available === false : priced.available !== true) {
+    const body: Body = { kind: "unavailable", reason: reasonOf(priced.reason, local) };
     return { label: PRICED_LABEL, body, dropped: 0 };
   }
-  const { data, dropped } = costOf(priced);
+  const { data, dropped } = costOf(priced, local);
   return { label: PRICED_LABEL, body: { kind: "cost", data }, dropped };
 }
 
@@ -432,7 +480,7 @@ export function normalize(payload: unknown, { local = false }: { local?: boolean
     return [{ label: LABELS[name], body, dropped }];
   });
 
-  const priced = pricedSection(map.judgement_signals);
+  const priced = pricedSection(map.judgement_signals, local);
   if (priced !== undefined) sections.push(priced);
 
   const recognized = SECTIONS.filter((name) => isRecord(map[name])).length;
