@@ -12,9 +12,13 @@ import type { SessionRecord } from "./usage-types.js";
 // complete at SessionEnd and not at Stop (ledger: Claude Code transcripts carry per-response usage).
 export const IDLE_MS = 30 * 60 * 1000;
 
-export interface CollectOptions {
-  /** The outbox scope directory the events are queued into. */
-  dir: string;
+/** Takes each usage event once its session's mark is about to move. Throwing keeps the mark. */
+export type Deliver = (event: Record<string, unknown>, sendNow: boolean) => void;
+
+export type CollectOptions = CollectBase &
+  ({ dir: string; deliver?: undefined } | { deliver: Deliver; dir?: undefined });
+
+interface CollectBase {
   /** `endpointKey` of the configured backend. A record from another is skipped and kept, never sent. */
   endpoint: string;
   root?: string;
@@ -33,13 +37,14 @@ export interface CollectOptions {
 const NOT_FOUND_RETRY_MS = 10 * 60 * 1000;
 
 /**
- * Reads the transcripts of every session that is due and queues one `session_token_usage` event per
+ * Reads the transcripts of every session that is due and delivers (by default, queues) one `session_token_usage` event per
  * model and scope with what was added since the last read. Returns how many it queued. A session's
  * mark moves only after all its events are in the queue, and the event ids come from the offsets
  * read, so a pass repeated after a lost mark is stored once by the backend.
  */
 export async function collectUsage({
   dir,
+  deliver = (event, sendNow) => enqueue(event, dir as string, { now, sendNow }),
   endpoint,
   root = SESSIONS_ROOT,
   now = Date.now(),
@@ -103,7 +108,7 @@ export async function collectUsage({
             ...row,
             usage_source: "transcript",
           };
-          enqueue(event, dir, { now, sendNow: record.ended });
+          deliver(event, record.ended);
           try {
             log?.(event);
           } catch {}

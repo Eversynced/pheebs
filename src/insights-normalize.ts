@@ -12,7 +12,8 @@ export type Reason =
   | "not_implemented"
   | "insufficient_data"
   | "needs_backend"
-  | "needs_classifier_gate";
+  | "needs_classifier_gate"
+  | "no_usage";
 
 export interface Competency {
   name: string;
@@ -121,7 +122,7 @@ export const FALLBACK_BASIS =
   "no basis supplied by this backend, so this is not money already saved";
 
 const REASONS: Reason[] = ["no_consent", "not_implemented", "insufficient_data"];
-const LOCAL_REASONS: Reason[] = [...REASONS, "needs_backend", "needs_classifier_gate"];
+const LOCAL_REASONS: Reason[] = [...REASONS, "needs_backend", "needs_classifier_gate", "no_usage"];
 
 export const SIGNALS: [string, string][] = [
   ["verification_coverage", "Verification coverage"],

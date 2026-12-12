@@ -222,6 +222,7 @@ export const REASON_TEXT: Record<string, string> = {
   not_implemented: "this backend does not produce it",
   needs_backend:
     "needs a backend, which computes them from prompt labels and telemetry this machine does not keep",
+  no_usage: "no session in the window has token usage yet, so the model that ran is unknown",
   needs_classifier_gate:
     "needs a backend, because a prompt asking for a check counts only under a classifier version the backend has validated, and the log records `classifier_version` but not that verdict",
 };

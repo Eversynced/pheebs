@@ -1,14 +1,14 @@
 import { maybeAutoUpdate } from "../auto-update.js";
-import { baseUrl, ensureConfig, hasBackend } from "../backend-config.js";
+import { ensureConfig } from "../backend-config.js";
 import { stripBom } from "../bom.js";
 import { classifyPrompt } from "../classify.js";
 import { getConfig } from "../config.js";
 import { getDeveloperHandle } from "../developer-id.js";
+import { usageEndpoint } from "../local-usage.js";
 import { appendLogEntry } from "../logger.js";
 import { stripOtelConfigs } from "../otel-cleanup.js";
-import { endpointKey } from "../outbox.js";
 import { runArtifactScan } from "../scanner.js";
-import { readStoredToken, revalidateStoredTokenIfStale } from "../token.js";
+import { revalidateStoredTokenIfStale } from "../token.js";
 import { noteSession } from "../usage-sessions.js";
 import { PHEEBS_VERSION } from "../version.js";
 import {
@@ -341,9 +341,8 @@ const TRANSCRIPT_EVENTS = new Set<string>([
 ]);
 
 // Records that a session has a transcript worth reading once it ends. Nothing is opened or looked
-// up here, and no path is kept: the flusher finds the transcript by session id later. Skipped
-// without a backend and token, or in debug mode, because only the flusher reads these and it
-// only runs when it can send.
+// up here, and no path is kept: the flusher, or the local report when nothing is sent, finds the
+// transcript by session id later. Skipped in debug mode, which promises no side effects beyond the log.
 function noteTranscript(
   tool: AiTool,
   eventName: string,
@@ -353,13 +352,12 @@ function noteTranscript(
   if (tool !== AI_TOOLS.CLAUDE_CODE || !TRANSCRIPT_EVENTS.has(eventName)) return;
   if (!sessionId) return;
   try {
-    const stored = readStoredToken();
-    if (process.env.PHEEBS_DEBUG || !hasBackend() || !stored) return;
+    if (process.env.PHEEBS_DEBUG) return;
     noteSession({
       tool,
       session_id: sessionId,
       codebase,
-      endpoint: endpointKey(baseUrl()),
+      endpoint: usageEndpoint(),
       ended: eventName === EVENTS.TurnEnded ? undefined : eventName === EVENTS.SessionEnd,
     });
   } catch {}

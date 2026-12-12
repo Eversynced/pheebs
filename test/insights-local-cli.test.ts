@@ -124,7 +124,7 @@ describe("pheebs insights: from the local log", () => {
       value: 1,
       unit: "share",
     });
-    expect(payload.sections.judgement_signals.unavailable.model_fit).toBe("needs_backend");
+    expect(payload.sections.judgement_signals.unavailable.model_fit).toBe("needs_classifier_gate");
   });
 
   it("says there is nothing to report yet on an empty log, rather than failing", async () => {

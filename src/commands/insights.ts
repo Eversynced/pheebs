@@ -1,5 +1,6 @@
 import { buildLocalReport } from "@eversynced/pheebs-core";
 import { hasBackend } from "../backend-config.js";
+import { LOCAL_CLASSIFIER_VERSION } from "../classify-local.js";
 import { resolveLogPath } from "../config.js";
 import { fetchInsights, fetchTeamInsights } from "../insights.js";
 import { DEFAULT_DAYS, readLogRows } from "../insights-local.js";
@@ -7,6 +8,7 @@ import { escapeControlChars, normalize } from "../insights-normalize.js";
 import { type RenderOptions, renderInsights } from "../insights-render.js";
 import { normalizeTeam } from "../insights-team-normalize.js";
 import { renderTeamInsights } from "../insights-team-render.js";
+import { LOCAL_ENDPOINT, readLocalUsage, usageEndpoint } from "../local-usage.js";
 
 type Env = Record<string, string | undefined>;
 
@@ -96,7 +98,7 @@ export async function runInsights(args: string[]): Promise<void> {
 
   // Without a backend the log is the only source there is, so it is read rather than refused.
   if (!parsed.team && (parsed.local || !hasBackend())) {
-    runLocal(parsed.days ?? DEFAULT_DAYS, parsed.json);
+    await runLocal(parsed.days ?? DEFAULT_DAYS, parsed.json);
     return;
   }
 
@@ -122,14 +124,22 @@ export async function runInsights(args: string[]): Promise<void> {
   console.log(lines.join("\n"));
 }
 
-// Reads the log and nothing else: no token, no endpoint, no request.
-function runLocal(days: number, json: boolean): void {
+async function runLocal(days: number, json: boolean): Promise<void> {
   // The log was written on this machine, so its platform is the one the hooks ran on.
   const windows = process.platform === "win32";
-  const payload = buildLocalReport(readLogRows(resolveLogPath()), {
+  let rows = readLogRows(resolveLogPath());
+  if (usageEndpoint() === LOCAL_ENDPOINT) {
+    // Best effort: a transcript that cannot be read leaves the report as the log alone gives it.
+    const written = await readLocalUsage(rows).catch(() => 0);
+    if (written > 0) rows = readLogRows(resolveLogPath());
+  }
+  const payload = buildLocalReport(rows, {
     days,
     today: new Date(),
     windows,
+    // Only labels the developer's own classifier wrote count: a backend's classifier is not
+    // vouched for here.
+    gatedClassifiers: new Set([LOCAL_CLASSIFIER_VERSION]),
   });
   if (json) {
     process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);

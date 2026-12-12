@@ -139,8 +139,8 @@ queues one `session_token_usage` event per model with `model`, `from_subagent`, 
 paths are read past and dropped. No transcript path is stored: a hook records only the session id,
 tool, codebase, timestamps (including when it first saw the session, so usage from before you installed is never counted) and a hash of the backend address in `~/.pheebs/sessions/` (owner-only on
 macOS and Linux, your profile folder's permissions on Windows, local, never sent, removed after 30
-idle days, and by `pheebs uninstall`), only when a backend and token are set, and the background process finds the file
-from the session id. One state file beside the records (byte positions per session, named by a hash, and digests of request ids, with no id, text or path) is kept 180 days, names the backend address (a hash) it was built for, so a resumed session is not counted twice and a copied history is skipped, and `pheebs uninstall` removes it too.
+idle days, and by `pheebs uninstall`), and the background process finds the file
+from the session id. With no backend and token the record is made too, marked as local, and nothing is sent: `pheebs insights` reads the transcript on your machine and writes the same integers and model id into your local log, so the model-fit signals have usage to read. One state file beside the records (byte positions per session, named by a hash, and digests of request ids, with no id, text or path) is kept 180 days, names the backend address (a hash) it was built for, so a resumed session is not counted twice and a copied history is skipped, and `pheebs uninstall` removes it too.
 
 > **Two of these are free text.** `task_subject` and `teammate_name` (Claude Code background
 > tasks) are recorded **verbatim** — a task subject is a human- or model-written title, e.g.
