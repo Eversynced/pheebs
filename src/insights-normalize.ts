@@ -90,6 +90,20 @@ export interface Cost {
   cache: { label: string; share?: number }[];
 }
 
+export interface Tokens {
+  sessions?: number;
+  models: {
+    label: string;
+    input?: number;
+    output?: number;
+    cacheRead?: number;
+    cacheWrite?: number;
+  }[];
+  perDay?: number[];
+  subagentShare?: number;
+  cacheShare?: number;
+}
+
 export type Body =
   | { kind: "unavailable"; reason?: Reason }
   | { kind: "repertoire"; data: Repertoire }
@@ -100,7 +114,8 @@ export type Body =
       attribution?: Attribution;
       unavailable?: Unavailable[];
     }
-  | { kind: "cost"; data: Cost };
+  | { kind: "cost"; data: Cost }
+  | { kind: "tokens"; data: Tokens };
 
 /** A signal the local report names as missing, and why. */
 export interface Unavailable {
@@ -161,6 +176,7 @@ const LABELS: Record<string, string> = {
 // Pricing arrives inside `judgement_signals`, on the signal it renders, but it keeps its own
 // block in the report: a dollar figure printed among the rates reads as one of them.
 const PRICED_LABEL = "Cost";
+const TOKENS_LABEL = "Tokens";
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -467,6 +483,71 @@ function pricedSection(raw: unknown, local: boolean): Section | undefined {
   return { label: PRICED_LABEL, body: { kind: "cost", data }, dropped };
 }
 
+const DAY_MS = 86_400_000;
+
+function perDayOf(value: unknown): number[] | undefined {
+  if (!Array.isArray(value) || value.length > MAX_TREND) return undefined;
+  const byDay = new Map<number, number>();
+  for (const r of value) {
+    const day = isRecord(r) ? dayOf(r.day) : undefined;
+    const output = isRecord(r) ? count(r.output) : undefined;
+    if (day === undefined || output === undefined || byDay.has(day)) return undefined;
+    byDay.set(day, output);
+  }
+  return filled(byDay);
+}
+
+// A day with no usage between two with usage is 0, so the chart's axis is time. Whole or not at
+// all: a shortened or merged series would move days without saying so.
+function filled(byDay: Map<number, number>): number[] | undefined {
+  if (byDay.size < 2) return undefined;
+  const days = [...byDay.keys()];
+  const first = Math.min(...days);
+  const span = (Math.max(...days) - first) / DAY_MS + 1;
+  if (span > MAX_TREND) return undefined;
+  return Array.from({ length: span }, (_, i) => byDay.get(first + i * DAY_MS) ?? 0);
+}
+
+// Date.parse moves 2026-02-30 to March 2, so the day is read back to be sure it is the one sent.
+function dayOf(value: unknown): number | undefined {
+  const at = typeof value === "string" ? Date.parse(value) : Number.NaN;
+  return Number.isFinite(at) && new Date(at).toISOString().slice(0, 10) === value ? at : undefined;
+}
+
+function tokensOf(section: Record<string, unknown>): { data: Tokens; dropped: number } {
+  const { taken, dropped } = rows(section.by_model);
+  const models = taken.map((r) => ({
+    label: label(r.model),
+    input: count(r.input),
+    output: count(r.output),
+    cacheRead: count(r.cache_read),
+    cacheWrite: count(r.cache_write),
+  }));
+  return {
+    data: {
+      sessions: count(section.sessions),
+      models,
+      perDay: perDayOf(section.per_day),
+      subagentShare: share(section.subagent_share),
+      cacheShare: share(section.cache_share),
+    },
+    dropped,
+  };
+}
+
+function tokensSection(raw: unknown): Section | undefined {
+  if (!isRecord(raw)) return undefined;
+  if (raw.enabled !== true) {
+    return {
+      label: TOKENS_LABEL,
+      body: { kind: "unavailable", reason: reasonOf(raw.reason, true) },
+      dropped: 0,
+    };
+  }
+  const { data, dropped } = tokensOf(raw);
+  return { label: TOKENS_LABEL, body: { kind: "tokens", data }, dropped };
+}
+
 /**
  * Total over any input: whatever arrives, a `Report` comes back. `local` is the caller's to say,
  * never the payload's, so a backend cannot label its own report as computed on this machine.
@@ -486,7 +567,11 @@ export function normalize(payload: unknown, { local = false }: { local?: boolean
   const priced = pricedSection(map.judgement_signals, local);
   if (priced !== undefined) sections.push(priced);
 
-  const recognized = SECTIONS.filter((name) => isRecord(map[name])).length;
+  const tokens = local ? tokensSection(map.tokens) : undefined;
+  if (tokens !== undefined) sections.push(tokens);
+
+  const recognized =
+    SECTIONS.filter((name) => isRecord(map[name])).length + (tokens === undefined ? 0 : 1);
 
   return {
     local,

@@ -301,7 +301,8 @@ Layer 2 is contract-only on the backend side: this repo captures the facts, and 
 the signals. `pheebs insights --local` computes the same signals on the developer's machine through
 [`@eversynced/pheebs-core`](https://github.com/Eversynced/pheebs-core), counting only the prompt
 labels the local classifier wrote, so it answers with a reason (`needs_classifier_gate`,
-`no_usage`) rather than a zero when it has nothing to count (`no_usage` is for model fit and repair attribution only).
+`no_usage`) rather than a zero when it has nothing to count (`no_usage` is for model fit, repair
+attribution and the Tokens section only).
 Verification coverage never answers `needs_classifier_gate`: with no gated label it counts the
 checks the agent ran.
 

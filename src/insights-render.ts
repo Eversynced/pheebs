@@ -16,6 +16,7 @@ import type {
   Report,
   Section,
   Signal,
+  Tokens,
   Unavailable,
 } from "./insights-normalize.js";
 
@@ -76,6 +77,14 @@ export function cell(value: number | undefined, unit: string): string {
 // goes exponential, the same failure formatUsd guards below.
 export function formatCount(n: number): string {
   return n >= 1e12 ? "-" : String(n);
+}
+
+export function formatTokens(n: number | undefined): string {
+  if (n === undefined || n >= 999_950_000_000) return "-";
+  if (n < 1000) return String(n);
+  if (n < 999_500) return `${Math.round(n / 1000)}k`;
+  if (n < 999_950_000) return `${(n / 1e6).toFixed(1)}M`;
+  return `${(n / 1e9).toFixed(1)}B`;
 }
 
 export function formatUsd(usd: number): string {
@@ -624,6 +633,47 @@ function renderCost(data: Cost, opts: RenderOptions): string[] {
   return lines;
 }
 
+function renderTokens(data: Tokens, opts: RenderOptions): string[] {
+  const lines = wrap(
+    "Counted from agent transcripts after each session ends. Open sessions are not included.",
+    opts.width,
+  );
+  if (data.models.length > 0) {
+    lines.push("");
+    lines.push(
+      ...renderTable(
+        data.models.map((m) => [
+          `  ${m.label}`,
+          formatTokens(m.input),
+          formatTokens(m.output),
+          formatTokens(m.cacheRead),
+          formatTokens(m.cacheWrite),
+        ]),
+        ["left", "right", "right", "right", "right"],
+        opts,
+        { headers: ["By model", "input", "output", "cache read", "cache write"] },
+      ),
+    );
+  }
+
+  const facts: string[][] = [];
+  if (data.perDay) {
+    facts.push(["Output per day", sparkline(data.perDay, opts.ascii)]);
+  }
+  if (data.subagentShare !== undefined) {
+    facts.push(["From subagents", `${formatValue(data.subagentShare, "share")} of output tokens`]);
+  }
+  if (data.cacheShare !== undefined) {
+    facts.push([
+      "Cache",
+      `${formatValue(data.cacheShare, "share")} of input tokens read from cache`,
+    ]);
+  }
+  if (data.sessions !== undefined) facts.push(["Sessions counted", formatCount(data.sessions)]);
+  if (facts.length > 0) lines.push("", ...renderTable(facts, ["left", "left"], opts));
+  return lines;
+}
+
 function renderSection(section: Section, opts: RenderOptions, local: boolean): string[] {
   const { body } = section;
   if (body.kind === "unavailable") {
@@ -636,7 +686,9 @@ function renderSection(section: Section, opts: RenderOptions, local: boolean): s
       ? renderRepertoire(body.data, opts)
       : body.kind === "signals"
         ? renderSignals(body.data, body.fit, body.attribution, opts, body.unavailable, local)
-        : renderCost(body.data, opts);
+        : body.kind === "tokens"
+          ? renderTokens(body.data, opts)
+          : renderCost(body.data, opts);
 
   const out = [...wrap(section.label, opts.width), "", ...lines];
   if (section.dropped > 0) {
