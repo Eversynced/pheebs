@@ -9,7 +9,8 @@ flowchart TD
     A["Claude Code"] -->|hook fires| B["pheebs hook &lt;event&gt;"]
     B --> C["Handler<br/>validate event, read stdin,<br/>run extractor"]
     C --> D["Event envelope<br/>(the schema below)"]
-    D --> E["Local JSONL log<br/>~/.pheebs/events.jsonl"]
+    D --> E["Local JSONL log<br/>~/.pheebs/logs/"]
+    E --> L["pheebs insights<br/>local report: repertoire, judgement signals"]
     D -->|token set| Q["Send queue<br/>~/.pheebs/outbox/"]
     Q --> R["pheebs flush<br/>detached, one at a time"]
     R --> F["POST /ingest/batch<br/>your backend"]
@@ -17,14 +18,13 @@ flowchart TD
     H --> J["Layer 2<br/>classifiers, cost analysis, dashboards"]
 ```
 
-Cursor also runs the hooks in a project's `.claude/settings.json`. Pheebs does not record
-Cursor, so the hook ignores those payloads rather than logging them as `claude_code`
-(`isCursorPayload` in [`src/hooks/handler.ts`](../src/hooks/handler.ts)). An install made when
-Cursor and Codex were supported still calls `pheebs hook-cursor` and `pheebs hook-codex`, which exit
-without doing anything until `pheebs uninstall` removes them.
+An install made when Cursor and Codex were supported still calls `pheebs hook-cursor` and `pheebs
+hook-codex`, which exit without doing anything until `pheebs uninstall` removes them.
 
-Local logging always happens. The send is skipped entirely when no
-endpoint and token are configured, which is the default: Pheebs ships local-only.
+Local logging always happens. The send is skipped entirely when no endpoint and token are
+configured, which is the default: Pheebs ships local-only. `pheebs insights` then builds the report
+from the local log on the developer's machine, with no request; a backend is only one more place the
+same events can go.
 
 ## Delivery
 
@@ -171,6 +171,10 @@ Two integration points exist for consumers that need more than stored rows:
   repertoire or judgement-signal sections over the stored events.
 
 Both are described in [`backend-contract.md`](./backend-contract.md).
+
+The client is a consumer too: `pheebs insights` computes the repertoire and the judgement signals
+from the local log, with no backend (see
+[the README](../README.md#local-and-backend-reports)).
 
 ## Composing events into metrics
 

@@ -14,9 +14,9 @@ Pheebs implements Layer 1 capture: hooks in Claude Code that emit generic
 events (the Cursor and Codex columns below describe rows captured before their removal), plus a repo scan for AI-config artifacts. Every practice in this registry marked Live has
 a detector that ships in the client.
 
-The Layer 2 signals are not implemented here. They are computed by a consumer from the same event
-stream, and the fields they need are defined in the backend contract rather than produced by this
-repo. A row's status describes the capture side only: it says the facts are emitted, not that
+The Layer 2 signals are computed from the same event stream, by the client from the local log
+(`pheebs insights --local`) or by an optional backend, which the backend contract defines. A row's
+status describes the capture side only: it says the facts are emitted, not that
 anything downstream reads them.
 
 Re-verifying this registry against the released version is a pre-release step. It runs as part of
@@ -297,8 +297,8 @@ Repo denominator: every event carries a codebase identifier, the scan runs on ea
 
 ## Layer 2 signals
 
-Layer 2 is contract-only on the backend side: this repo captures the facts, and a backend computes
-the signals. `pheebs insights --local` computes the same signals on the developer's machine through
+Layer 2 is computed by an optional backend or locally. `pheebs insights --local` computes the
+signals on the developer's machine through
 [`@eversynced/pheebs-core`](https://github.com/Eversynced/pheebs-core), counting only the prompt
 labels the local classifier wrote, so it answers with a reason (`needs_classifier_gate`,
 `no_usage`) rather than a zero when it has nothing to count (`no_usage` is for model fit, repair
