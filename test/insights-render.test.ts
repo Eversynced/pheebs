@@ -1161,6 +1161,9 @@ describe("renderInsights: sessions with a prompt the local classifier did not la
     expect(out).toMatch(/Wholesale-accept rate \(upper bound\)\s+50%/);
     expect(out).toContain("Pushback rate: 2 sessions have a prompt without a local label");
     expect(out).toContain("Wholesale-accept rate: 1 session has a prompt without a local label");
+    const flat = out.replace(/\s+/g, " ");
+    expect(flat).toContain("so the value is a lower bound");
+    expect(flat).toContain("so the value is an upper bound");
   });
 
   it("leaves the label plain when every counted session was fully labeled", () => {

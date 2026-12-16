@@ -442,7 +442,7 @@ function renderUnlabeled(signals: Signal[], opts: RenderOptions): string[] {
   return signals.filter(counted).flatMap((s) => {
     const n = s.unlabeled as number;
     return wrap(
-      `${s.label}: ${formatCount(n)} session${n === 1 ? " has a prompt" : "s have a prompt"} without a local label, so the value is a ${s.bound} bound`,
+      `${s.label}: ${formatCount(n)} session${n === 1 ? " has a prompt" : "s have a prompt"} without a local label, so the value is ${s.bound === "upper" ? "an" : "a"} ${s.bound} bound`,
       opts.width,
     );
   });
