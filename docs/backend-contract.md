@@ -1,10 +1,14 @@
 # Backend contract
 
-Pheebs is backend-agnostic: the client holds a base URL and a per-developer token, nothing else.
-Anything that answers the three required routes is a Pheebs backend. Four more are optional:
-`/ingest/batch`, which takes queued events in bulk, `/otel`, which is deprecated, and two read by `pheebs insights`:
+A backend is optional. With none configured, the client logs locally, sends nothing, and computes
+its report on the developer's machine; that report is described in the
+[README](../README.md#local-and-backend-reports) and in
+[`@eversynced/pheebs-core`](https://github.com/Eversynced/pheebs-core), not here. This document is
+for someone who wants one anyway: the client holds a base URL and a per-developer token, nothing
+else, and anything that answers the three required routes is a Pheebs backend. Three more are
+optional: `/ingest/batch`, which takes queued events in bulk, and two read by `pheebs insights`:
 `/insights`, the engineer's own report, and `/insights/team`, the same model across a team for a
-manager.
+manager. A fourth, `/otel`, is deprecated.
 
 [`openapi.yaml`](../openapi.yaml) at the repo root is the normative schema, and
 [`examples/backend-node/`](../examples/backend-node/) is a working implementation
@@ -80,10 +84,10 @@ still shows the `worktree` segment.
 `worktree` is seen only when `git worktree add` is typed in a shell. Claude Code `--worktree`
 creates a worktree without a shell command, so it never sets it. Any count is a lower bound: read its absence as unknown, never as no worktree use.
 
-Contract 1.10.0 adds the `session_token_usage` event: the tokens a Claude Code session used,
-summed by model from the transcript after the session ends, so cost and session fit do not need
-the OTel exporter. It carries `model`, `from_subagent`, `input_tokens`, `output_tokens`, and when
-the transcript has them `cache_read_tokens`, `cache_write_tokens` and `reasoning_tokens`, plus
+Contract 1.10.0 adds the `session_token_usage` event: the tokens a Claude Code session used, summed
+by model from the transcript after the session ends, so cost and session fit can be read from what
+each model used. It carries `model`, `from_subagent`, `input_tokens`, `output_tokens`, and when the
+transcript has them `cache_read_tokens`, `cache_write_tokens` and `reasoning_tokens`, plus
 `usage_source: "transcript"`. Four rules for reading it:
 
 - **Each event is a delta, never a running total.** One session sends several events for the same
@@ -106,19 +110,14 @@ the transcript has them `cache_read_tokens`, `cache_write_tokens` and `reasoning
   carry tokens the parent made, when its copy of a line names no requester. Do not read one
   session's total as only what that session spent.
 
-Contract 1.11.0 deprecates Cursor and Codex. The client captures Claude Code only, so it always
-sends `ai_tool: claude_code`, and nothing is removed from the schema. A backend may still hold or
-receive the deprecated values, because an older client keeps sending them and an event queued
-before the upgrade is still sent:
-
-- `ai_tool` values `cursor` and `codex`.
-- Events `tool_invoked`, `compaction_completed` and `permission_requested`.
-- Properties `rule_attachment_count`, `fast_mode`, `status`, `failure_type`, `permission_type`,
-  `approved`, `conversation_id` and `generation_id`, each marked `deprecated: true`.
-
-A backend written for 1.10.0 needs no change, and one that validates strictly should keep
-accepting these. The repo scan is unchanged, so `artifact_type` keeps `codex_skills` and
-`cursor_commands`: they describe files in a repository, not the agent in use.
+Contract 1.11.0 narrows the client to Claude Code, which always sends `ai_tool: claude_code`.
+Nothing is removed from the schema: a backend may still receive `ai_tool` values `cursor` and
+`codex`, the events `tool_invoked`, `compaction_completed` and `permission_requested`, and the
+properties `rule_attachment_count`, `fast_mode`, `status`, `failure_type`, `permission_type`,
+`approved`, `conversation_id` and `generation_id` (each marked `deprecated: true`) from an older
+client, or from an event queued before the upgrade. A backend that validates strictly should keep
+accepting them. `artifact_type` keeps `codex_skills` and `cursor_commands`, which describe files in
+a repository, not the agent in use.
 
 Contract 1.12.0 deprecates `/otel`: see [`/otel`](#otel-deprecated-optional). A backend written
 for 1.11.0 needs no change.
@@ -190,7 +189,7 @@ the backend, keeps the cached value. **Enforce consent again on every `/classify
 is the only gate that actually revokes.**
 
 The same revalidation resolves the `id` of a token stored while the backend was unreachable, and
-deletes a revoked token from the machine along with the exporter config that carries it, so expect
+deletes a revoked token from the machine along with any config an older client wrote that carries it, so expect
 `/validate-token` calls from hooks, not only from `pheebs config set token`. Only `revoked` deletes the token. A 2xx without an `id` drops the cached
 identity and consent; a non-2xx answer keeps them, since a proxy sends those as often as the
 backend does, and is retried after an hour.
@@ -244,17 +243,11 @@ report scope coverage it does not have.
 
 Contract 1.12.0 deprecates this route. The client no longer configures the agent's exporter, and
 an older client removes the config it wrote the next time it runs. Token usage and the model per
-message come from `session_token_usage`, read from the session transcript. A client older than
-that keeps exporting until it updates, so a backend can stop serving the route once it no longer
-needs those exports; the clients that still send are the only ones affected.
-
-An OTLP/HTTP passthrough. An older client configured the agent's native OpenTelemetry exporter to point
-here with the Pheebs token as the bearer, and the proxy swaps in the real upstream credential
-before forwarding.
-
-The point is that **no observability credential ships in the client**. Pheebs is installed on
-developer machines; an upstream metrics credential sitting in a config file there is a credential
-you cannot rotate. [`test/no-secrets.test.ts`](../test/no-secrets.test.ts) enforces this.
+message come from `session_token_usage`. A client older than that keeps sending OTLP/HTTP here,
+with the Pheebs token as the bearer and the proxy swapping in the real upstream credential, so a
+backend can stop serving the route once it no longer needs those exports. No observability
+credential ships in the client, and [`test/no-secrets.test.ts`](../test/no-secrets.test.ts)
+enforces it.
 
 ## `/insights` (optional)
 
@@ -425,14 +418,6 @@ number, not in a footnote. The schema requires it whenever pricing is available.
 A saving can also be negative. Cache-read pricing does not scale with the model tier, so on a
 cache-heavy session a cheaper model can cost more. Do not assume the figure is positive. A row
 summed over zero sessions is zero, though, never negative.
-
-The local report (`pheebs insights --local`) is stricter. It prices a model priced by tier at its
-cheapest tier for what ran and its dearest for a cheaper candidate, so tiering never overstates a
-saving, and it lists only a saving above zero. It also carries `undecided`, `unpriced` and
-`price_data`, which are local only and not part of this contract. So is `with_unlabeled` on
-`pushback_rate` and `wholesale_accept`, which counts the sessions that also have a prompt without a
-local label, and on `repair_attribution`, which counts the sessions left out that would be
-repair-heavy if those prompts were repairs.
 
 **Claude Code only.** The numbers come from joining per-session token counts to prices, and
 only Claude Code emits that telemetry. For a developer whose log has no such sessions there is

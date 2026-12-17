@@ -118,9 +118,8 @@ read in-process and discarded, is the most valuable comment in this codebase.
 **Vendor behavior we discovered empirically**, with a pointer to the ledger:
 
 ```ts
-// Codex gates `metrics_exporter` behind `[analytics] enabled`, which defaults to
-// `false` under the app-server, so without this flag the configured OTLP metrics
-// endpoint is silently dropped.
+// The vendor gates this feature behind a flag that defaults to `false` in headless
+// mode, so without it the call is silently dropped.
 ```
 
 Anything of this kind that generalizes beyond one call site belongs in

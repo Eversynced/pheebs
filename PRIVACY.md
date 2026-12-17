@@ -24,8 +24,20 @@ Three facts up front, because they determine everything else:
    gated on consent (or, in local mode, sent only to your own Claude Code login), disableable, and
    described in full below. Everything else is derived
    locally and sent as a short tag.
-3. **An older install may have a second data channel**: its agent's own OpenTelemetry export.
-   Current versions remove it; see [OpenTelemetry](#opentelemetry) below.
+3. **Pheebs captures Claude Code sessions only.** No other agent is recorded.
+
+## Three setups
+
+Which of these you run decides what is written and what is sent. The first is the default.
+
+| Setup | Written on your machine | Sent off it |
+|---|---|---|
+| **Local only** (no backend endpoint; `pheebs insights --local` reads the log) | The event log in `~/.pheebs/logs/`, your settings in `~/.pheebs/config.json`, the paths `pheebs init` wrote in `~/.pheebs/installs.json`, small state files (a developer-handle cache and, if you opt in to self-update, an update-check timestamp), a record per session and one read-state file in `~/.pheebs/sessions/`, and the token counts `pheebs insights` reads from finished sessions' transcripts (integers and a model id, as rows in the log). | Nothing, unless you opt in to self-update or `classify local` (see above). |
+| **Local plus backend** (endpoint and token set) | Everything above (with a backend, the background process writes the token rows to the log as it queues them), plus the send queue in `~/.pheebs/outbox/` and your token in `~/.pheebs/.token`. | Each event's envelope and tags (see [The envelope](#the-envelope)) in batches, the token counts as `session_token_usage` events, a token check at session start (about every 12 hours, sooner after an unanswered check), when you set the token and when you switch to `classify local`, and the `pheebs insights` request. No prompt text. |
+| **Backend with prompt classification** (as above, and your tenant has `prompt_collection` consent) | The same as the second row. The prompt text is not written, only the label that comes back. | Everything in the second row, and each prompt's text to the backend's `/classify-prompt`, which answers one label. See [Prompt classification](#prompt-classification--the-one-exception). |
+
+A token stored without an endpoint is kept in `~/.pheebs/.token` and never used. An endpoint without a token writes and sends the same as this setup: the log only, no send queue and no request to the endpoint, prompt classification included. Only `pheebs insights` differs: it stops with an error asking for a token, and `pheebs insights --local` still reads the log. `pheebs config set classify local` is a fourth choice, independent of the three: the prompt goes
+to a headless `claude -p` under your own login instead of to the backend. See [Local mode](#local-mode).
 
 ## What a row looks like
 
@@ -52,7 +64,7 @@ Present on every event:
 | `event` | one of 16 event names (see [`src/hooks/types.ts`](./src/hooks/types.ts)) |
 | `developer` | your token's id once the token has been validated, otherwise `dev-XXXXXX` (a truncated hash of your git email), otherwise `unknown`. Resolved locally, with no network call ([`src/developer-id.ts`](./src/developer-id.ts)) |
 | `codebase` | `PHEEBS_CODEBASE_ID` if set, else `org/repo` from your git remote, else `local/<folder-name>` (no remote, or started outside a repo), else `unknown` |
-| `ai_tool` | `claude_code`. Rows written by an earlier version can also say `cursor` or `codex` |
+| `ai_tool` | `claude_code`. Rows written by an earlier version can also say `cursor` or `codex`, and are still read |
 | `session_id` | the agent's own session identifier |
 | `version` | the Pheebs version that wrote the row |
 | `event_id` | a random, time-ordered id for this one event, so a backend can store a resend once |
@@ -74,9 +86,8 @@ queue is discarded if you point Pheebs at a different backend or token, or unset
 ## What is never recorded
 
 - **Source code and file contents.** Nothing reads the contents of a file you are editing. (The
-  repo scan does parse your *agent config* files — `.claude/settings.json`, `.cursor/hooks.json`,
-  `.codex/config.toml` — in-process, to answer "are hooks configured?" as a boolean. Nothing from
-  them is persisted.)
+  repo scan does parse your *agent config* files, such as `.claude/settings.json`, in-process, to
+  answer "are hooks configured?" as a boolean. Nothing from them is persisted.)
 - **File paths.** Not the file being edited, not the working directory.
 - **Prompt text**, except through classification (below). `prompt_length` — a character count —
   is recorded instead.
@@ -151,16 +162,14 @@ from the session id. With no backend and token the record is made too, marked as
 Note that `agent_type` is stored as well as being the input to the derived `role` tag — the raw
 field ships beside the tag deliberately, so a consumer is not locked into our classification.
 
-## OpenTelemetry
+## Old installs
 
-`pheebs init` no longer configures your **agent's own** OpenTelemetry exporter. Older versions
-wrote it into Claude Code's settings `env`, pointed at the backend's `/otel` proxy with your
-pheebs token in the headers. Current versions remove those entries from every file they know
-about (see [`src/otel-cleanup.ts`](./src/otel-cleanup.ts)), at a session start and when you run
-`pheebs init`, `pheebs uninstall`, or change or clear the endpoint or token.
-
-Token usage now comes from the session transcript, read on your machine and sent as integers
-only: the `session_token_usage` event. `--no-otel` is still accepted and does nothing.
+An older version of `pheebs init` also wrote an OpenTelemetry export into Claude Code's settings,
+pointed at the backend with your token in its headers. Current versions remove it. A session start,
+and setting or clearing the endpoint or clearing the token, sweep every file they know about
+([`src/otel-cleanup.ts`](./src/otel-cleanup.ts)). `pheebs init` and `pheebs uninstall` clean the
+settings file they handle ([`src/otel.ts`](./src/otel.ts)). `--no-otel` is still accepted and does
+nothing.
 
 ## Prompt classification — the one exception
 
@@ -208,7 +217,7 @@ gets `prompt_intent: "unclassified"` and nothing is run ([`src/classify-local.ts
 
 - **Claude Code only.** A prompt from any other agent is never sent anywhere.
 - **No second transcript, no telemetry.** The child runs with `--no-session-persistence`, and
-  hooks, settings, MCP servers and OpenTelemetry are switched off in it, so the classification
+  hooks, settings, MCP servers and telemetry are switched off in it, so the classification
   call is not exported as your own usage.
 - **Managed settings still apply.** Policy settings an organization deploys load in the child
   too, so a managed hook or a managed telemetry `env` block runs there as it does in your session.
@@ -232,10 +241,13 @@ nothing is added to `~/.pheebs/logs/`. The response is held in memory for as lon
 print it.
 
 With no backend endpoint set, or with `--local`, the command makes no request at all. It reads
-`~/.pheebs/logs/` and computes the Repertoire section and verification coverage on your machine
-([`src/insights-local.ts`](./src/insights-local.ts) reads the log and
-[`@eversynced/pheebs-core`](https://github.com/Eversynced/pheebs-core) computes the report); what it
-reads is held in memory to count and is not written anywhere.
+`~/.pheebs/logs/` and computes the repertoire, the judgement signals, the token counts and
+verification coverage on your machine ([`src/insights-local.ts`](./src/insights-local.ts) reads the
+log and [`@eversynced/pheebs-core`](https://github.com/Eversynced/pheebs-core) computes the report).
+What it reads is held in memory to count. When the log is the source, meaning no backend endpoint or
+no token, it also adds the token counts and model ids it reads from the transcripts of finished
+sessions to the log, as `session_token_usage` rows. With an endpoint and a token set, the background
+process has already written them and `--local` adds nothing.
 
 ## See it for yourself
 
@@ -256,8 +268,8 @@ Get-Content -Tail 20 (Get-ChildItem ~/.pheebs/logs/*.jsonl | Sort-Object LastWri
 ```
 
 Nothing is sent through the event transport that is not in those rows, minus `developer`, which
-the client strips so the server can stamp identity from your token. (An older install's OpenTelemetry
-export is separate; see below.)
+the client strips so the server can stamp identity from your token. (An old install's export is
+covered under [Old installs](#old-installs).)
 If a row looks wrong, that is a bug worth reporting.
 
 Two checks in the test suite back this up: [`test/no-secrets.test.ts`](./test/no-secrets.test.ts)

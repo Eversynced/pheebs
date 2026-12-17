@@ -31,6 +31,17 @@ skills, sub-agents, and MCP servers are actually in play. Pheebs captures that.
 It sends nothing anywhere until you point it at a backend you control (or opt in to classifying
 prompts through your own Claude Code login). No source code, no prompts, no file paths.
 
+### Three setups
+
+Local only (the default): the log, your settings and read state stay in `~/.pheebs/`, and nothing is
+sent. Local plus backend: a send queue and your token are also written, and events and token counts
+go to the backend, never prompt text. Backend with prompt classification: the same, and each
+prompt's text also goes to the backend's classifier, which returns one label; the text is not
+written. [`PRIVACY.md`](./PRIVACY.md#three-setups) lists the files and fields of each.
+
+Classifying prompts through your own Claude Code login (`pheebs config set classify local`) is a
+separate opt-in that works in any of the three.
+
 ```mermaid
 flowchart LR
     A["Your agent<br/>Claude Code"] -->|hook fires| B["pheebs"]
@@ -218,10 +229,13 @@ Your own data only: which practices you actually use, what happens to AI output 
 and what your model choices cost. No peer comparison and no leaderboard. The one team number is a
 median, which answers "is this normal here" without naming anyone.
 
+### Local and backend reports
+
 With no backend set, or with `--local`, the report reads your local log, makes no request, and
-reports your harness repertoire, judgement signals and token counts over the last 30 days. It says
-it is local before anything else, and `--json` marks the payload `"local": true`. With a backend
-set, it reads the backend's optional `GET /insights` route instead, over the backend's window.
+reports your harness repertoire (over four weeks), judgement signals and token counts (over the last
+30 days). It says it is local before anything else, and `--json` marks the payload `"local": true`.
+With a backend set, it reads the backend's optional `GET /insights` route instead, over the
+backend's window.
 
 A section that cannot be produced says so in one line and gives the reason, rather than reporting a
 zero that reads like a measurement.
@@ -230,7 +244,10 @@ The judgement signals that need prompt labels count only the labels the local cl
 turn it on with `pheebs config set classify local`. Model fit and its list-price comparison also
 need token usage, which `pheebs insights` reads from the transcripts of finished sessions on your
 machine. The comparison states the date of the prices it used and leaves out a model it cannot
-price.
+price. Tier pricing never overstates a saving: a model priced by tier is counted at its cheapest
+tier for what you ran and its dearest for a cheaper candidate (the rule is in
+[`@eversynced/pheebs-core`](https://github.com/Eversynced/pheebs-core)). The Tokens section counts
+tokens by model, output per day and the subagent and cache shares, with no dollars.
 
 A prompt the local classifier did not label counts as no signal: never a pushback, a repair, a
 check or a challenge. A session with prompts but none labeled was not measured, so the pushback
@@ -399,7 +416,7 @@ pheebs hook <event_name> [--trigger-type <type>]
 | `scan` | Scan the current repo for AI-config artifacts, recording presence and counts, never paths or contents |
 | `flush` | Send queued events to the backend now, instead of waiting for the background sender |
 | `update` | Update pheebs to the latest npm release |
-| `uninstall` | Remove pheebs hooks from every scope and every repo `init` wrote to, and from an old Cursor or Codex install |
+| `uninstall` | Remove pheebs hooks from every scope and every repo `init` wrote to, and the config older versions wrote |
 | `config list` | Show all settings and their source |
 | `config get <key>` | Print one setting's value |
 | `config set <key> <value>` | Set `base-url`, `auto-update`, `classify`, or `token` |
@@ -478,9 +495,8 @@ Token usage and the model per message come from the session transcript: after a 
 or goes quiet, the flusher sums the transcript's tokens by model and queues a
 `session_token_usage` event. Nothing is configured in Claude Code for this.
 
-Older versions of `pheebs init` also pointed Claude Code's OpenTelemetry export at the backend's
-`/otel` proxy. That is gone, and the old settings are removed; see
-[`PRIVACY.md`](./PRIVACY.md#opentelemetry) for when.
+An older install may still carry an OpenTelemetry export that an earlier `pheebs init` wrote;
+current versions remove it, see [`PRIVACY.md`](./PRIVACY.md#old-installs).
 
 ## FAQ
 

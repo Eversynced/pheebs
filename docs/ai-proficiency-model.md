@@ -1,13 +1,17 @@
 # AI Proficiency Model
 
-**Last updated:** Sep 24, 2026
+**Last updated:** Dec 14, 2026
 
-> **Scope.** This repository is the capture client. It implements Layer 1: hooks that emit generic
-> events from Claude Code (rows from Cursor and Codex, captured before their removal, remain in old logs), and a repo scan for AI-config artifacts. Layer 2 is
-> not implemented here. Its signals are computed by a backend from the captured events, using
-> fields defined in [`openapi.yaml`](../openapi.yaml) and
-> [`backend-contract.md`](./backend-contract.md). Read the model below as what the facts are read
-> as, not as a description of what this repo computes.
+> **Scope.** Claude Code only, and local-first. This repository is the capture client: hooks emit
+> generic events from Claude Code into a local log, and a repo scan records AI-config artifacts. The
+> client also reads that log and computes the repertoire and the judgement signals on the
+> developer's machine (`pheebs insights --local`, through
+> [`@eversynced/pheebs-core`](https://github.com/Eversynced/pheebs-core)), with no backend. A
+> backend is optional: it can compute the same signals from events it receives, using the fields
+> in [`openapi.yaml`](../openapi.yaml) and [`backend-contract.md`](./backend-contract.md). Rows from
+> other agents written by an earlier version may remain in old logs and are read as they are. Read
+> the model below as what the facts are read as, not as a description of how either side computes
+> them.
 
 This document is the canonical source of truth for how Pheebs defines and measures AI proficiency. Proficiency has two dimensions:
 
@@ -115,7 +119,7 @@ The context-window features in use: compaction, and the save, resume, and clear 
 | Resume and clear lifecycle (anchor where applicable) | Sessions started via resume or clear |
 | Compaction split (team stat) | The auto vs manual compaction ratio |
 
-Both anchors here are harness-limited, so on a harness that reports neither manual compaction nor session origin the competency reads Insufficient data. Artifacts also rests on a single anchor, which was unobservable on Codex, so a Codex row in an old log cannot grade it. The registry records which harness each gap applies to, and which gaps are settled rather than merely unverified.
+Both anchors here are harness-limited, so when a Claude Code session reports neither manual compaction nor session origin the competency reads Insufficient data. The registry records which gaps are settled rather than merely unverified.
 
 ### Orchestration
 
@@ -291,9 +295,9 @@ Layer 2 measures the judgement applied to the AI loop, on both sides of it. On t
 whether AI output gets verified, challenged, and refined before it ships. On the input side:
 whether the model chosen was the best fit for the work.
 
-The signals are continuous rates and ratios computed from session telemetry by a backend, from
-the event stream and a prompt classifier. Prompt text is never stored. Signals move in both directions,
-and there are no levels or rankings.
+The signals are continuous rates and ratios computed from the event stream and a prompt classifier,
+on the developer's machine from the local log or by a backend from the events it receives. Prompt
+text is never stored. Signals move in both directions, and there are no levels or rankings.
 
 ## The signals
 
