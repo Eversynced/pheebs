@@ -223,6 +223,7 @@ pheebs insights            # your recent work, in the terminal
 pheebs insights --days 7   # a narrower window, 1 to 365
 pheebs insights --json     # the raw payload, for scripting
 pheebs insights --local    # from this machine's log only, even with a backend set
+pheebs insights --explain recurring  # what a term in the report means; no term lists them
 ```
 
 Your own data only: which practices you actually use, what happens to AI output before it ships,
@@ -395,6 +396,7 @@ pheebs init [--global]
 pheebs doctor [--global|--project]
 pheebs config <list | get <key> | set <key> <value> | unset <key>>
 pheebs insights [--days <n>] [--json] [--team | --local]
+pheebs insights --explain [term]
 pheebs scan
 pheebs flush
 pheebs update
@@ -413,6 +415,7 @@ pheebs hook <event_name> [--trigger-type <type>]
 | `insights --json` | Print the raw `/insights` payload, or the local report marked `"local": true`, for scripting |
 | `insights --local` | Render from the local log with no request, even with a backend set |
 | `insights --team` | Render the team report from `/insights/team` (manager tokens only; combines with `--days` and `--json`) |
+| `insights --explain [term]` | Print what a term in the report means, or list the terms; takes no other option |
 | `scan` | Scan the current repo for AI-config artifacts, recording presence and counts, never paths or contents |
 | `flush` | Send queued events to the backend now, instead of waiting for the background sender |
 | `update` | Update pheebs to the latest npm release |

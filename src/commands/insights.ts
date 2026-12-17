@@ -2,6 +2,7 @@ import { buildLocalReport } from "@eversynced/pheebs-core";
 import { hasBackend } from "../backend-config.js";
 import { LOCAL_CLASSIFIER_VERSION } from "../classify-local.js";
 import { resolveLogPath } from "../config.js";
+import { renderExplain } from "../explain.js";
 import { fetchInsights, fetchTeamInsights } from "../insights.js";
 import { DEFAULT_DAYS, readLogRows } from "../insights-local.js";
 import { escapeControlChars, normalize } from "../insights-normalize.js";
@@ -40,12 +41,34 @@ export function resolveRenderOptions(
 }
 
 export type InsightsArgs =
-  | { ok: true; days?: number; json: boolean; team?: true; local?: true }
+  | {
+      ok: true;
+      days?: number;
+      json: boolean;
+      team?: true;
+      local?: true;
+      explain?: { term?: string };
+    }
   | { ok: false; error: string };
+
+function parseExplain(args: string[], at: number): InsightsArgs {
+  const [flag, ...words] = args.slice(at);
+  if (flag !== "--explain") words.unshift(flag.slice("--explain=".length));
+  if (at > 0 || words.some((word) => word.startsWith("-"))) {
+    return {
+      ok: false,
+      error: "--explain takes no other option. Use `pheebs insights --explain [term]`.",
+    };
+  }
+  return { ok: true, json: false, explain: words.length > 0 ? { term: words.join(" ") } : {} };
+}
 
 // Both `--days 7` and `--days=7` are accepted: silently ignoring one form would report a window
 // the developer did not ask for.
 export function parseInsightsArgs(args: string[]): InsightsArgs {
+  const explainAt = args.findIndex((arg) => arg === "--explain" || arg.startsWith("--explain="));
+  if (explainAt >= 0) return parseExplain(args, explainAt);
+
   let days: number | undefined;
   let json = false;
   let team = false;
@@ -97,6 +120,11 @@ export async function runInsights(args: string[]): Promise<void> {
     process.exit(1);
   }
 
+  if (parsed.explain) {
+    runExplain(parsed.explain.term);
+    return;
+  }
+
   // Without a backend the log is the only source there is, so it is read rather than refused.
   if (!parsed.team && (parsed.local || !hasBackend())) {
     await runLocal(parsed.days ?? DEFAULT_DAYS, parsed.json);
@@ -123,6 +151,16 @@ export async function runInsights(args: string[]): Promise<void> {
     ? renderTeamInsights(normalizeTeam(result.payload), opts)
     : renderInsights(normalize(result.payload), opts);
   console.log(lines.join("\n"));
+}
+
+function runExplain(term: string | undefined): void {
+  const opts = resolveRenderOptions(process.env, process.platform, process.stdout.columns);
+  const explained = renderExplain(term, opts);
+  if (!explained.ok) {
+    console.error(`pheebs: ${explained.error}`);
+    process.exit(1);
+  }
+  console.log(explained.lines.join("\n"));
 }
 
 async function runLocal(days: number, json: boolean): Promise<void> {

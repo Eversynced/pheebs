@@ -34,6 +34,7 @@ Options:
   -g, --global          User-level scope: applies to every repo
   --days <n>            Window for insights, 1 to 365 (default: the backend's)
   --local               Report from the local log, even with a backend set
+  --explain [term]      Say what a term in the insights report means, or list the terms
   --json                Print the raw insights payload, unchanged${
     manager ? "\n  --team                Report on the team instead (manager tokens only)" : ""
   }
