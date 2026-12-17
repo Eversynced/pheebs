@@ -38,6 +38,7 @@
   "dependencies": {
     "@clack/prompts": "^1.5.1",
     "@eversynced/pheebs-core": "0.3.0",
+    "@pydantic/genai-prices": "0.3.0",
     "smol-toml": "^1.6.1",
     "string-width": "^8.2.2",
     "wrap-ansi": "^10.0.1"
