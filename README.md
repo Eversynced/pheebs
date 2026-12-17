@@ -219,9 +219,9 @@ and what your model choices cost. No peer comparison and no leaderboard. The one
 median, which answers "is this normal here" without naming anyone.
 
 With no backend set, or with `--local`, the report reads your local log, makes no request, and
-reports your harness repertoire and judgement signals over the last 30 days. It says it is local
-before anything else, and `--json` marks the payload `"local": true`. With a backend set, it reads
-the backend's optional `GET /insights` route instead, over the backend's window.
+reports your harness repertoire, judgement signals and token counts over the last 30 days. It says
+it is local before anything else, and `--json` marks the payload `"local": true`. With a backend
+set, it reads the backend's optional `GET /insights` route instead, over the backend's window.
 
 A section that cannot be produced says so in one line and gives the reason, rather than reporting a
 zero that reads like a measurement.

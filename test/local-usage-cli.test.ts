@@ -167,6 +167,27 @@ describe.skipIf(process.platform === "win32")("pheebs insights --local without a
     expect(out).not.toContain("needs a backend");
   });
 
+  it("draws the Tokens section from the transcript, and carries it in --json", () => {
+    startSession();
+    transcript("claude-opus-5-5", 1_200_000, 310_000);
+    pheebs(["hook", "session_end"], { session_id: SESSION });
+    expect(report().sections.tokens).toMatchObject({
+      enabled: true,
+      sessions: 1,
+      by_model: [{ model: "claude-opus-5-5", input: 1_200_000, output: 310_000 }],
+    });
+    const out = pheebs(["insights", "--local"]).stdout;
+    expect(out).toMatch(/claude-opus-5-5\s+1\.2M\s+310k/);
+    expect(out).toMatch(/Sessions counted\s+1/);
+    expect(out).not.toContain("CANARY-prompt-text");
+  });
+
+  it("says why the Tokens section is empty when no session has been recorded", () => {
+    prompts(LOCAL_CLASSIFIER_VERSION);
+    expect(report().sections.tokens).toEqual({ enabled: false, reason: "no_usage" });
+    expect(pheebs(["insights", "--local"]).stdout).toContain("Tokens: no token usage");
+  });
+
   it("trusts only the local classifier's labels", () => {
     startSession();
     transcript();
