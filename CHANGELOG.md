@@ -6,6 +6,40 @@ Pheebs was developed privately before this repository was opened. That history i
 so this changelog starts at the first public release rather than linking commits that cannot
 be resolved.
 
+## [2.1.0](https://github.com/Eversynced/pheebs/compare/v2.0.0...v2.1.0) (2026-12-17)
+
+
+### Features
+
+* count sessions core left out as not judged, so the model fit rows add up ([279d509](https://github.com/Eversynced/pheebs/commit/279d50967229f485a2560162af50198a3b09c484))
+* **init:** stop writing OpenTelemetry config now that usage comes from session files ([06dea55](https://github.com/Eversynced/pheebs/commit/06dea55d0fd8f8e8b46d0ca6a8ea84fe7fe335ce))
+* **init:** stop writing OTel config and strip what older installs left ([ae632c2](https://github.com/Eversynced/pheebs/commit/ae632c28a426ee7ddb273c7d39c3910504ba40c0))
+* price model fit from the bundled genai-prices list prices ([4d111a8](https://github.com/Eversynced/pheebs/commit/4d111a83dc3764979a45c62650166cac536ad00b))
+* price model fit from the bundled genai-prices list prices ([01ec577](https://github.com/Eversynced/pheebs/commit/01ec577594cc0149d07fdbe316033dbc0eb509b4))
+* read session token usage locally when no backend collects it ([d0a0431](https://github.com/Eversynced/pheebs/commit/d0a0431ad8037b959bbd64562deae14e7dabf20a))
+* read session token usage locally when no backend collects it ([1e88899](https://github.com/Eversynced/pheebs/commit/1e88899961359a605059475fc05f9e6ccd0d0265))
+* render the model signals, undecided count and price data of the local report ([70553f7](https://github.com/Eversynced/pheebs/commit/70553f749ff8446e90eb62ff6d548843784e12b4))
+* render the model signals, undecided count and price data of the local report ([c7a6dc4](https://github.com/Eversynced/pheebs/commit/c7a6dc456d38a67ce82e3b2e6a5f91889ab13a05))
+* show token usage in the local insights report ([a3fd46b](https://github.com/Eversynced/pheebs/commit/a3fd46b9812aca1507ba7040f655804987c161c4))
+* show token usage in the local insights report ([ef52d13](https://github.com/Eversynced/pheebs/commit/ef52d130cd7d5403bb6e0d0f6b4e426c9c75c99f))
+
+
+### Bug Fixes
+
+* **init:** honor CLAUDE_CONFIG_DIR for the user-level settings path ([09ca982](https://github.com/Eversynced/pheebs/commit/09ca982af1b2d699444d87a7a550340462639c55))
+* **init:** honor CLAUDE_CONFIG_DIR for the user-level settings path ([3342f59](https://github.com/Eversynced/pheebs/commit/3342f5989279819dde9a8cab374365628806c57b))
+* **init:** reach an install under ~/.claude after CLAUDE_CONFIG_DIR is set ([d67f8a8](https://github.com/Eversynced/pheebs/commit/d67f8a8bbcd683ff4d9441ebe8f2053aaec6772a))
+* **otel:** clean the user-level settings file CLAUDE_CONFIG_DIR points at, and a ~/.claude install made before it was set ([2581929](https://github.com/Eversynced/pheebs/commit/2581929a38c193656039dbd9522b6be83b30fa85))
+* **otel:** fall back to an in-place write only when the rename route is denied ([4d785e4](https://github.com/Eversynced/pheebs/commit/4d785e4ddb0f19949bc27a0c2f8213caf4fa6613))
+* **otel:** never throw from the cleanup when the cwd is gone, skip Codex files without our token ([16daade](https://github.com/Eversynced/pheebs/commit/16daadeede115dfb2b6d1c9adda73a55bedfea11))
+* **otel:** own the cleanup write, strip on a hookless uninstall, tidy stale docs ([4f384c1](https://github.com/Eversynced/pheebs/commit/4f384c1970747f0fd9717aca2779808ed9ae98f9))
+* **otel:** strip only OTel env that carries the proxy endpoint or pheebs token ([94390f5](https://github.com/Eversynced/pheebs/commit/94390f58cf5ec87bdba99bd8430bc453c37dd730))
+* **otel:** sweep before the token revalidation and fall back to an in-place write ([4ceeb3a](https://github.com/Eversynced/pheebs/commit/4ceeb3a1b7a24b2acd8766c41c42b55c79629388))
+* **outbox:** do not recreate the send queue after uninstall ([87d24b8](https://github.com/Eversynced/pheebs/commit/87d24b886842a433282d3a92f57f93bb04fcdba2))
+* **outbox:** do not recreate the send queue when a flusher finds it removed ([121e860](https://github.com/Eversynced/pheebs/commit/121e860bc2afe927f06409089f89e4a31324c402))
+* say an upper bound, not a upper bound ([3b51eb2](https://github.com/Eversynced/pheebs/commit/3b51eb255787857bd358b9c7d9f19aefec4367fe))
+* **uninstall:** leave another account's ~/.claude alone unless it holds a pheebs hook ([be48714](https://github.com/Eversynced/pheebs/commit/be48714cb3803b5b30baac8a2f4170bda90dd3d2))
+
 ## [2.0.0](https://github.com/Eversynced/pheebs/compare/v1.4.0...v2.0.0) (2026-11-27)
 
 
