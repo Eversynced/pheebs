@@ -1099,6 +1099,23 @@ describe("renderInsights: the model signals of a local report", () => {
     expect(draw(fitted({ undecided: 0 }))).toMatch(/Not judged\s+0/);
   });
 
+  it("counts the sessions core left out as not judged, so the rows add up to the heading", () => {
+    const one = { fit: 1, over_provisioned: 0, under_powered: 0 };
+    const out = draw(fitted({ sessions: 1, split: one, undecided: 0, unsized: 2 }));
+    expect(out).toContain("Model fit, split: 3 sessions");
+    expect(out).toMatch(/Not judged\s+2/);
+    expect(draw(fitted({ sessions: 1, split: one, undecided: 1, unsized: 2 }))).toMatch(
+      /Not judged\s+3/,
+    );
+    // A report from before the count existed still says what it can.
+    const old = draw(fitted({ sessions: 1, split: one, undecided: 1 }));
+    expect(old).toContain("Model fit, split: 1 complete session");
+    expect(old).toMatch(/Not judged\s+1/);
+    expect(draw(fitted({ sessions: 1, split: one, undecided: 0, unsized: 0 }))).toContain(
+      "Model fit, split: 1 session\n",
+    );
+  });
+
   it("draws the savings with the basis beside them and the date of the prices", () => {
     const out = draw(fitted({}));
     expect(out).toContain("Could have run cheaper");

@@ -402,16 +402,25 @@ export function renderAttribution(data: Attribution, opts: RenderOptions): strin
   ];
 }
 
-function renderFitSplit(fit: Fit, opts: RenderOptions): string[] {
-  const lines: string[] = [];
+function fitHeading(fit: Fit, total: number, notJudged: number | undefined): string {
   // The denominator is only claimed when the three counts actually sum to it. A heading that
   // asserts "66 complete sessions" over counts totalling 2,700 is a number a reader would
   // believe, and renderRepertoire already refuses an impossible coverage ratio for this reason.
+  if (fit.sessions === undefined || fit.sessions !== total) return "Model fit, split";
+  // A local report also counts the sessions it did not judge, so the rows add up to the sessions
+  // in the window. Without that count the heading can only claim the judged ones.
+  // A report from before the unsized count cannot say how many sessions it left out, so it keeps
+  // claiming only the judged ones.
+  const all = notJudged !== undefined && fit.unsized !== undefined;
+  const n = all ? total + notJudged : fit.sessions;
+  return `Model fit, split: ${n} ${all ? "" : "complete "}session${n === 1 ? "" : "s"}`;
+}
+
+function renderFitSplit(fit: Fit, opts: RenderOptions): string[] {
+  const lines: string[] = [];
   const total = fit.fit + fit.overProvisioned + fit.underPowered;
-  const claims = fit.sessions !== undefined && fit.sessions === total;
-  const heading = claims
-    ? `Model fit, split: ${fit.sessions} complete session${fit.sessions === 1 ? "" : "s"}`
-    : "Model fit, split";
+  const notJudged = fit.undecided === undefined ? undefined : fit.undecided + (fit.unsized ?? 0);
+  const heading = fitHeading(fit, total, notJudged);
   lines.push("", ...wrap(heading, opts.width));
   // One table, in contract order, with neither direction emphasised. Drawing over-provisioned
   // alone, or first and larger, would turn a rate into the savings pitch this signal is not.
@@ -421,7 +430,7 @@ function renderFitSplit(fit: Fit, opts: RenderOptions): string[] {
         ["Fit", formatCount(fit.fit)],
         ["Over-provisioned", formatCount(fit.overProvisioned)],
         ["Under-powered", formatCount(fit.underPowered)],
-        ...(fit.undecided !== undefined ? [["Not judged", formatCount(fit.undecided)]] : []),
+        ...(notJudged !== undefined ? [["Not judged", formatCount(notJudged)]] : []),
       ],
       ["left", "right"],
       opts,

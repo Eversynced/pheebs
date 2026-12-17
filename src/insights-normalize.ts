@@ -52,6 +52,8 @@ export interface Fit {
   sessions?: number;
   /** Sessions the log could not judge, which are in neither the rate nor the split. */
   undecided?: number;
+  /** Sessions core left out of the fit altogether: a prompt not sized, or none labeled. */
+  unsized?: number;
   fit: number;
   overProvisioned: number;
   underPowered: number;
@@ -344,6 +346,7 @@ function fitOf(section: Record<string, unknown>, local: boolean): Fit | undefine
   return {
     sessions: count(raw.sessions),
     undecided: local ? count(raw.undecided) : undefined,
+    unsized: local ? count(raw.unsized) : undefined,
     fit,
     overProvisioned: over,
     underPowered: under,

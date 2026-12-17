@@ -634,4 +634,19 @@ describe("normalize: the priced block of a local report", () => {
       .body;
     expect(none.kind === "signals" ? none.fit?.undecided : "not signals").toBeUndefined();
   });
+
+  it("carries the fit's unsized count, dropping an invalid one and any from a backend", () => {
+    const block = fitBlock(priced);
+    block.model_fit.unsized = 2 as never;
+    const read = (b: object, local = true) =>
+      normalize({ sections: { judgement_signals: b } }, { local }).sections[0].body;
+    const local = read(block);
+    expect(local.kind === "signals" ? local.fit?.unsized : "not signals").toBe(2);
+    block.model_fit.unsized = -1 as never;
+    const bad = read(block);
+    expect(bad.kind === "signals" ? bad.fit?.unsized : "not signals").toBeUndefined();
+    block.model_fit.unsized = 2 as never;
+    const backend = read(block, false);
+    expect(backend.kind === "signals" ? backend.fit?.unsized : "not signals").toBeUndefined();
+  });
 });
