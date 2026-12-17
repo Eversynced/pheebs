@@ -976,6 +976,11 @@ describe("renderInsights: judgement signals the local report cannot compute", ()
     expect(out).not.toContain("Team median");
   });
 
+  it("says why model fit is missing when no session has token usage", () => {
+    const out = draw({ enabled: true, unavailable: { model_fit: "no_usage" } });
+    expect(out).toContain("Model-fit rate: no session in the window has token usage yet");
+  });
+
   it("names the field the log lacks when verification coverage needs the classifier gate", () => {
     const out = draw({
       enabled: true,

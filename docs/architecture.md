@@ -69,7 +69,10 @@ any other, so usage never goes to a backend it was not captured for. The record 
 first saw the session (`first_seen`), through every later note and through a change of backend, so a
 session resumed after the install sends only what it did from then on, never the history in its file. A token rotated on the same
 endpoint changes nothing: a session that ended but was not read yet is still sent, to the queue of
-the token now configured, and the flusher only runs while a backend and token are configured. A
+the token now configured, and the flusher only runs while a backend and token are configured. With
+no backend and token the session is recorded under the key `local` instead, and `pheebs insights`
+reads its transcript through the same collector and writes the usage events to the local log alone
+([`src/local-usage.ts`](../src/local-usage.ts)), skipping an event whose id the log already holds. A
 session with no `session_end` is read only when its transcript has also gone quiet for 30 minutes.
 
 The flusher keeps everything else in one file, `usage-state.json` beside the records: the byte

@@ -107,6 +107,45 @@ describe("collectUsage", () => {
     expect(queued()).toHaveLength(2);
   });
 
+  it("hands each event to a custom delivery instead of the queue", async () => {
+    writeFileSync(transcript, turn("m1", "claude-opus-5-5", 10, 5));
+    note(true);
+    const got: [Record<string, unknown>, boolean][] = [];
+    const count = await collectUsage({
+      deliver: (event, sendNow) => got.push([event, sendNow]),
+      endpoint: EP,
+      root,
+      now: NOW,
+      idleMs: IDLE,
+      version: "9.9.9",
+      locate: () => transcript,
+    });
+    expect(count).toBe(1);
+    expect(got).toHaveLength(1);
+    expect(got[0][0]).toMatchObject({ event: "session_token_usage", model: "claude-opus-5-5" });
+    expect(got[0][1]).toBe(true);
+    expect(existsSync(queue)).toBe(false);
+    expect(await collect()).toBe(0);
+  });
+
+  it("keeps the mark where it was when the delivery refuses", async () => {
+    writeFileSync(transcript, turn("m1", "claude-opus-5-5", 10, 5));
+    note(true);
+    const refuse = () => {
+      throw new Error("disk full");
+    };
+    await collectUsage({
+      deliver: refuse,
+      endpoint: EP,
+      root,
+      now: NOW,
+      idleMs: IDLE,
+      version: "9.9.9",
+      locate: () => transcript,
+    });
+    expect(await collect(NOW + 11 * 60_000)).toBe(1);
+  });
+
   it("leaves a live session alone and sweeps one idle past the window that never ended", async () => {
     writeFileSync(transcript, turn("m1", "claude-opus-5-5", 1, 1));
     note(false);

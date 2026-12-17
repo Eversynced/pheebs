@@ -181,9 +181,25 @@ describe("session token usage delivery", () => {
     expect(existsSync(join(home, ".pheebs", "sessions"))).toBe(false);
   });
 
-  it("records nothing without a backend", () => {
+  it("records a session under the local key without a backend, holding no path", () => {
+    const path = transcript();
+    runHook(["hook", "session_end"], { session_id: "sess-0001-abcd" });
+    const dir = join(home, ".pheebs", "sessions");
+    const records = readdirSync(dir).filter((f) => f !== "usage-state.json" && f.endsWith(".json"));
+    expect(records).toHaveLength(1);
+    const text = readFileSync(join(dir, records[0]), "utf-8");
+    expect(JSON.parse(text)).toMatchObject({
+      tool: "claude_code",
+      session_id: "sess-0001-abcd",
+      endpoint: "local",
+      ended: true,
+    });
+    expect(text).not.toContain(path);
+  });
+
+  it("sends nothing and queues nothing for a local session", () => {
     transcript();
     runHook(["hook", "session_end"], { session_id: "sess-0001-abcd" });
-    expect(existsSync(join(home, ".pheebs", "sessions"))).toBe(false);
+    expect(existsSync(join(home, ".pheebs", "outbox"))).toBe(false);
   });
 });
