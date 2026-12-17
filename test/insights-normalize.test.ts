@@ -430,21 +430,35 @@ describe("normalize — the model-fit split", () => {
 });
 
 describe("normalize: a report built from the local log", () => {
-  const local = { local: true, sections: { judgement_signals: { reason: "needs_backend" } } };
+  const local = {
+    local: true,
+    sections: { judgement_signals: { reason: "needs_classifier_gate" } },
+  };
 
   it("is local only when the caller says so, never because the payload claims it", () => {
     expect(normalize(local).local).toBe(false);
     expect(normalize(local, { local: true }).local).toBe(true);
   });
 
-  // Read from a backend it would be false: the backend is the thing the reader is told is missing.
-  it("reads the needs-a-backend reason from the local report only", () => {
+  // Read from a backend it would be false: a backend has its own classifier, not this machine's.
+  it("reads the classifier-gate reason from the local report only", () => {
     const reasonIn = (report: ReturnType<typeof normalize>) => {
       const body = report.sections[0].body;
       return body.kind === "unavailable" ? body.reason : "available";
     };
     expect(reasonIn(normalize(local))).toBeUndefined();
-    expect(reasonIn(normalize(local, { local: true }))).toBe("needs_backend");
+    expect(reasonIn(normalize(local, { local: true }))).toBe("needs_classifier_gate");
+  });
+
+  it("reads no_usage from the local report only, and no longer reads needs_backend at all", () => {
+    const reasonOf = (reason: string, isLocal: boolean) => {
+      const body = normalize({ sections: { judgement_signals: { reason } } }, { local: isLocal })
+        .sections[0].body;
+      return body.kind === "unavailable" ? body.reason : "available";
+    };
+    expect(reasonOf("no_usage", true)).toBe("no_usage");
+    expect(reasonOf("no_usage", false)).toBeUndefined();
+    expect(reasonOf("needs_backend", true)).toBeUndefined();
   });
 });
 
@@ -454,8 +468,8 @@ describe("normalize: signals the local report names as missing", () => {
     verification_coverage: { value: 0.5, unit: "share" },
     unavailable: {
       verification_coverage: "needs_classifier_gate",
-      model_fit: "needs_backend",
-      pushback_rate: "needs_backend",
+      model_fit: "no_usage",
+      pushback_rate: "needs_classifier_gate",
     },
   };
   const unavailable = (local: boolean) => {
@@ -466,8 +480,8 @@ describe("normalize: signals the local report names as missing", () => {
 
   it("reads them in contract order, and never beside a value for the same signal", () => {
     expect(unavailable(true)).toEqual([
-      { label: "Pushback rate", reason: "needs_backend" },
-      { label: "Model-fit rate", reason: "needs_backend" },
+      { label: "Pushback rate", reason: "needs_classifier_gate" },
+      { label: "Model-fit rate", reason: "no_usage" },
     ]);
   });
 
@@ -511,5 +525,128 @@ describe("normalize: repair attribution", () => {
 
   it("is absent when the backend sends no block", () => {
     expect(attributionOf(withBlock(undefined))).toBeUndefined();
+  });
+});
+
+describe("normalize: the priced block of a local report", () => {
+  const priced = {
+    basis: "API list-price equivalent, estimated upper bound",
+    savings: [{ model: "claude-sonnet-5-5", usd: 3, sessions: 2 }],
+    unpriced: 1,
+    price_data: { as_of: "2026-12-04", stale: false },
+  };
+  const fitBlock = (p: unknown) => ({
+    enabled: true,
+    model_fit: {
+      value: 0.5,
+      unit: "share",
+      sessions: 4,
+      split: { fit: 2, over_provisioned: 1, under_powered: 1 },
+      undecided: 3,
+      priced: p,
+    },
+  });
+  const costOf = (judgement_signals: unknown, isLocal: boolean) => {
+    const report = normalize({ sections: { judgement_signals } }, { local: isLocal });
+    const body = report.sections.find((s) => s.body.kind === "cost")?.body;
+    return body?.kind === "cost" ? body.data : undefined;
+  };
+
+  it("reads a present block as available when the report is local, which has no flag for it", () => {
+    expect(costOf(fitBlock(priced), true)?.savings).toEqual([
+      { model: "claude-sonnet-5-5", usd: 3, sessions: 2 },
+    ]);
+  });
+
+  it("still needs a backend's block to say it is available", () => {
+    expect(costOf(fitBlock(priced), false)).toBeUndefined();
+    expect(costOf(fitBlock({ ...priced, available: true }), false)).toBeDefined();
+    expect(costOf(fitBlock({ ...priced, available: false }), true)).toBeUndefined();
+  });
+
+  it("keeps the local reason of a block that says it is unavailable, and not a backend's", () => {
+    const block = { available: false, reason: "no_usage" };
+    const reasonOf = (isLocal: boolean) => {
+      const report = normalize(
+        { sections: { judgement_signals: fitBlock(block) } },
+        { local: isLocal },
+      );
+      const body = report.sections[1]?.body;
+      return body?.kind === "unavailable" ? body.reason : "no block";
+    };
+    expect(reasonOf(true)).toBe("no_usage");
+    expect(reasonOf(false)).toBeUndefined();
+  });
+
+  it("carries the count of sessions it could not price and the price data's date", () => {
+    const data = costOf(fitBlock(priced), true);
+    expect(data?.unpriced).toBe(1);
+    expect(data?.priceData).toEqual({ asOf: "2026-12-04", stale: false });
+  });
+
+  it("leaves the date out when it is not a day, and calls a price stale only when told so", () => {
+    for (const as_of of [
+      "yesterday",
+      "2026-13-40x",
+      20261204,
+      "2026-12-04\u001b[31m",
+      "2026-02-31",
+    ]) {
+      const data = costOf(fitBlock({ ...priced, price_data: { as_of, stale: false } }), true);
+      expect(data?.priceData).toBeUndefined();
+    }
+    for (const stale of ["true", 1, undefined]) {
+      const data = costOf(
+        fitBlock({ ...priced, price_data: { as_of: "2026-12-04", stale } }),
+        true,
+      );
+      expect(data?.priceData?.stale).toBe(false);
+    }
+    const data = costOf(
+      fitBlock({ ...priced, price_data: { as_of: "2026-12-04", stale: true } }),
+      true,
+    );
+    expect(data?.priceData?.stale).toBe(true);
+  });
+
+  it("reads none of the local-only fields from a backend's block", () => {
+    const block = { ...priced, available: true };
+    const data = costOf(fitBlock(block), false);
+    expect(data?.unpriced).toBeUndefined();
+    expect(data?.priceData).toBeUndefined();
+    const body = normalize({ sections: { judgement_signals: fitBlock(block) } }).sections[0].body;
+    expect(body.kind === "signals" ? body.fit : "not signals").toMatchObject({ fit: 2 });
+    expect(body.kind === "signals" ? body.fit?.undecided : "not signals").toBeUndefined();
+  });
+
+  it("omits the unpriced count when it is not a count, rather than showing zero", () => {
+    expect(costOf(fitBlock({ ...priced, unpriced: "many" }), true)?.unpriced).toBeUndefined();
+    expect(costOf(fitBlock({ ...priced, unpriced: -1 }), true)?.unpriced).toBeUndefined();
+  });
+
+  it("carries the fit's undecided count beside its split", () => {
+    const body = normalize({ sections: { judgement_signals: fitBlock(priced) } }, { local: true })
+      .sections[0].body;
+    expect(body.kind === "signals" ? body.fit?.undecided : "not signals").toBe(3);
+    const bad = fitBlock(priced);
+    bad.model_fit.undecided = -2 as never;
+    const none = normalize({ sections: { judgement_signals: bad } }, { local: true }).sections[0]
+      .body;
+    expect(none.kind === "signals" ? none.fit?.undecided : "not signals").toBeUndefined();
+  });
+
+  it("carries the fit's unsized count, dropping an invalid one and any from a backend", () => {
+    const block = fitBlock(priced);
+    block.model_fit.unsized = 2 as never;
+    const read = (b: object, local = true) =>
+      normalize({ sections: { judgement_signals: b } }, { local }).sections[0].body;
+    const local = read(block);
+    expect(local.kind === "signals" ? local.fit?.unsized : "not signals").toBe(2);
+    block.model_fit.unsized = -1 as never;
+    const bad = read(block);
+    expect(bad.kind === "signals" ? bad.fit?.unsized : "not signals").toBeUndefined();
+    block.model_fit.unsized = 2 as never;
+    const backend = read(block, false);
+    expect(backend.kind === "signals" ? backend.fit?.unsized : "not signals").toBeUndefined();
   });
 });

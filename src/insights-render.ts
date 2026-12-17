@@ -220,11 +220,10 @@ export const REASON_TEXT: Record<string, string> = {
   insufficient_data: "not enough sessions yet to say anything",
   no_consent: "off for your tenant, which has not enabled prompt collection",
   not_implemented: "this backend does not produce it",
-  needs_backend:
-    "needs a backend, which computes them from prompt labels and telemetry this machine does not keep",
-  no_usage: "no session in the window has token usage yet, so the model that ran is unknown",
   needs_classifier_gate:
-    "needs a backend, because a prompt asking for a check counts only under a classifier version the backend has validated, and the log records `classifier_version` but not that verdict",
+    "needs prompts labeled by the local classifier (`pheebs config set classify local`); labels from a backend do not count here",
+  no_usage:
+    "no token usage in the local log yet, which is read from the transcripts of finished sessions when no backend is set",
 };
 
 const STATE_LABELS: Record<string, string> = {
@@ -386,12 +385,76 @@ export function renderAttribution(data: Attribution, opts: RenderOptions): strin
       ["left", "right"],
       opts,
     ),
+    ...(data.withUnlabeled
+      ? [
+          "",
+          ...wrap(
+            `Up to ${formatCount(data.withUnlabeled)} more session${data.withUnlabeled === 1 ? "" : "s"} could be repair-heavy: they have a prompt without a local label`,
+            opts.width,
+          ),
+        ]
+      : []),
     "",
     ...wrap(
       "A correlation over provisional thresholds: one session says little, a pattern over weeks says more.",
       opts.width,
     ),
   ];
+}
+
+function fitHeading(fit: Fit, total: number, notJudged: number | undefined): string {
+  // The denominator is only claimed when the three counts actually sum to it. A heading that
+  // asserts "66 complete sessions" over counts totalling 2,700 is a number a reader would
+  // believe, and renderRepertoire already refuses an impossible coverage ratio for this reason.
+  if (fit.sessions === undefined || fit.sessions !== total) return "Model fit, split";
+  // A local report also counts the sessions it did not judge, so the rows add up to the sessions
+  // in the window. Without that count the heading can only claim the judged ones.
+  // A report from before the unsized count cannot say how many sessions it left out, so it keeps
+  // claiming only the judged ones.
+  const all = notJudged !== undefined && fit.unsized !== undefined;
+  const n = all ? total + notJudged : fit.sessions;
+  return `Model fit, split: ${n} ${all ? "" : "complete "}session${n === 1 ? "" : "s"}`;
+}
+
+function renderFitSplit(fit: Fit, opts: RenderOptions): string[] {
+  const lines: string[] = [];
+  const total = fit.fit + fit.overProvisioned + fit.underPowered;
+  const notJudged = fit.undecided === undefined ? undefined : fit.undecided + (fit.unsized ?? 0);
+  const heading = fitHeading(fit, total, notJudged);
+  lines.push("", ...wrap(heading, opts.width));
+  // One table, in contract order, with neither direction emphasised. Drawing over-provisioned
+  // alone, or first and larger, would turn a rate into the savings pitch this signal is not.
+  lines.push(
+    ...renderTable(
+      [
+        ["Fit", formatCount(fit.fit)],
+        ["Over-provisioned", formatCount(fit.overProvisioned)],
+        ["Under-powered", formatCount(fit.underPowered)],
+        ...(notJudged !== undefined ? [["Not judged", formatCount(notJudged)]] : []),
+      ],
+      ["left", "right"],
+      opts,
+    ),
+  );
+  return lines;
+}
+
+function counted(s: Signal): boolean {
+  return s.unlabeled !== undefined && s.unlabeled > 0 && s.bound !== undefined;
+}
+
+function boundedLabel(s: Signal): string {
+  return counted(s) ? `${s.label} (${s.bound} bound)` : s.label;
+}
+
+function renderUnlabeled(signals: Signal[], opts: RenderOptions): string[] {
+  return signals.filter(counted).flatMap((s) => {
+    const n = s.unlabeled as number;
+    return wrap(
+      `${s.label}: ${formatCount(n)} session${n === 1 ? " has a prompt" : "s have a prompt"} without a local label, so the value is ${s.bound === "upper" ? "an" : "a"} ${s.bound} bound`,
+      opts.width,
+    );
+  });
 }
 
 function renderSignals(
@@ -409,12 +472,12 @@ function renderSignals(
 
   // One label width across all three blocks, as the model doc draws them, so the eye can run down
   // a signal instead of re-finding it at a new indent in each.
-  const labelWidth = signals.reduce((w, s) => Math.max(w, displayWidth(s.label)), 0);
+  const labelWidth = signals.reduce((w, s) => Math.max(w, displayWidth(boundedLabel(s))), 0);
 
   // One machine's log has no team, so the local report has no median column to leave empty.
   const lines = local
     ? renderTable(
-        signals.map((s) => [s.label, cell(s.value, s.unit)]),
+        signals.map((s) => [boundedLabel(s), cell(s.value, s.unit)]),
         ["left", "right"],
         opts,
         { headers: ["Signal", "You"], labelWidth },
@@ -425,6 +488,9 @@ function renderSignals(
         opts,
         { headers: ["Signal", "You", "Team median"], labelWidth },
       );
+
+  const unlabeled = renderUnlabeled(signals, opts);
+  if (unlabeled.length > 0) lines.push("", ...unlabeled);
 
   const trended = signals.filter((s) => s.trend.length >= 2);
   if (trended.length > 0) {
@@ -443,30 +509,7 @@ function renderSignals(
     lines.push("", ...wrap(`Trend not reported for: ${unusable.join(", ")}`, opts.width));
   }
 
-  if (fit !== undefined) {
-    // The denominator is only claimed when the three counts actually sum to it. A heading that
-    // asserts "66 complete sessions" over counts totalling 2,700 is a number a reader would
-    // believe, and renderRepertoire already refuses an impossible coverage ratio for this reason.
-    const total = fit.fit + fit.overProvisioned + fit.underPowered;
-    const claims = fit.sessions !== undefined && fit.sessions === total;
-    const heading = claims
-      ? `Model fit, split: ${fit.sessions} complete session${fit.sessions === 1 ? "" : "s"}`
-      : "Model fit, split";
-    lines.push("", ...wrap(heading, opts.width));
-    // One table, in contract order, with neither direction emphasised. Drawing over-provisioned
-    // alone, or first and larger, would turn a rate into the savings pitch this signal is not.
-    lines.push(
-      ...renderTable(
-        [
-          ["Fit", formatCount(fit.fit)],
-          ["Over-provisioned", formatCount(fit.overProvisioned)],
-          ["Under-powered", formatCount(fit.underPowered)],
-        ],
-        ["left", "right"],
-        opts,
-      ),
-    );
-  }
+  if (fit !== undefined) lines.push(...renderFitSplit(fit, opts));
 
   if (attribution !== undefined) {
     if (lines.length > 0) lines.push("");
@@ -485,6 +528,24 @@ function renderSignals(
     lines.push(...wrap(`${labels.join(", ")}: ${why}`, opts.width));
   }
 
+  return lines;
+}
+
+function renderPricing(data: Cost, opts: RenderOptions): string[] {
+  const lines: string[] = [];
+  if (data.unpriced) {
+    lines.push(
+      ...wrap(
+        `${formatCount(data.unpriced)} session(s) with a cheaper model that was enough have no price here`,
+        opts.width,
+      ),
+    );
+  }
+
+  if (data.priceData) {
+    const { asOf, stale } = data.priceData;
+    lines.push(...wrap(`Prices as of ${asOf}${stale ? ", out of date" : ""}`, opts.width));
+  }
   return lines;
 }
 
@@ -525,6 +586,8 @@ function renderCost(data: Cost, opts: RenderOptions): string[] {
       for (const line of basis) lines.push(line);
     }
   }
+
+  lines.push(...renderPricing(data, opts));
 
   if (data.effort !== undefined) {
     if (lines.length > 0) lines.push("");

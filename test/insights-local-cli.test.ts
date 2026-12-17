@@ -111,7 +111,9 @@ describe("pheebs insights: from the local log", () => {
     expect(stdout).toContain("Artifact breadth: 1 distinct skills and commands");
     expect(stdout).toMatch(/Verification coverage +100%/);
     // Folded at the terminal's width, so read as one run of text.
-    expect(stdout.replace(/\s+/g, " ")).toContain("Model-fit rate: needs a backend");
+    expect(stdout.replace(/\s+/g, " ")).toContain(
+      "Model-fit rate: needs prompts labeled by the local classifier",
+    );
   });
 
   it("marks the --json payload local, so a script can tell it apart", async () => {

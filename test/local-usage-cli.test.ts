@@ -155,6 +155,18 @@ describe.skipIf(process.platform === "win32")("pheebs insights --local without a
     expect(priced.basis).toContain("list-price");
   });
 
+  it("draws the priced block as text, with the date of the prices", () => {
+    startSession();
+    transcript("claude-opus-5-5", 1_000_000, 100_000);
+    prompts(LOCAL_CLASSIFIER_VERSION);
+    pheebs(["hook", "session_end"], { session_id: SESSION });
+    const out = pheebs(["insights", "--local"]).stdout.replace(/\s+/g, " ");
+    expect(out).toContain("Could have run cheaper");
+    expect(out).toMatch(/claude-sonnet-5-5\s+\$?3(\.00)?\b/);
+    expect(out).toContain(`Prices as of ${PRICE_DATA_AS_OF}`);
+    expect(out).not.toContain("needs a backend");
+  });
+
   it("trusts only the local classifier's labels", () => {
     startSession();
     transcript();

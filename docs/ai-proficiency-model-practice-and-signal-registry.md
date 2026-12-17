@@ -297,7 +297,25 @@ Repo denominator: every event carries a codebase identifier, the scan runs on ea
 
 ## Layer 2 signals
 
-Layer 2 is contract-only. This repo captures the facts; a backend computes the signals.
+Layer 2 is contract-only on the backend side: this repo captures the facts, and a backend computes
+the signals. `pheebs insights --local` computes the same signals on the developer's machine through
+[`@eversynced/pheebs-core`](https://github.com/Eversynced/pheebs-core), counting only the prompt
+labels the local classifier wrote, so it answers with a reason (`needs_classifier_gate`,
+`no_usage`) rather than a zero when it has nothing to count (`no_usage` is for model fit and repair attribution only).
+Verification coverage never answers `needs_classifier_gate`: with no gated label it counts the
+checks the agent ran.
+
+**What no detector can see.** Verification counts what the agent itself ran. Tests the developer
+runs in another terminal, and review they do in an IDE, never reach a hook, so neither is measured
+and neither counts toward verification coverage. They are out of scope, not an undercount to
+correct for: a proxy for them would invent a number.
+
+**What an unlabeled prompt means.** In the local report a prompt with no label under the local
+classifier carries no signal. A session that has prompts but none labeled was not measured and
+leaves the pushback, refinement and wholesale-accept denominators; a session with no prompt at all
+stays in wholesale-accept. A session that is partly
+labeled stays in, so pushback rate and repair attribution can only read low and wholesale-accept
+only high, and each carries `with_unlabeled`, the sessions that could hold the missing part.
 
 The contract carries the fields the five judgement signals need:
 `prompt_intent`, `classifier_version`, `requests_verification` and `task_scope` on a classified
@@ -309,11 +327,11 @@ not a sixth signal; see [How repair attribution is read](#how-repair-attribution
 
 | Signal | Needs | Status |
 | :-- | :-- | :-- |
-| Verification coverage | `tool_intent` in {test_run, build, typecheck, lint} after an edit (the EV1 intent table), or `requests_verification` on a classified prompt | Contract-only. This repo captures the facts; a backend computes the rate. |
-| Pushback rate | `prompt_intent` on classified prompts | Contract-only. This repo captures the facts; a backend computes the rate. |
-| Refinement-to-repair ratio | `prompt_intent` on classified follow-up prompts | Contract-only. This repo captures the facts; a backend computes the ratio. |
-| Wholesale-accept rate | `tool_intent = edit` events, `prompt_intent` and `requests_verification` on the session's prompts, and `lines_changed` on each edit as the weight | Contract-only for the rate. A backend computes detection and the lines-weighted metric, gated behind the classifier gate. Claude Code only. |
-| Model-fit rate | `task_scope` on classified task and repair prompts (emitted beside `prompt_intent`); a scope-to-class map maintained by the backend; complete sessions only | Captured. This repo emits the fact; a backend computes the verdict. |
+| Verification coverage | `tool_intent` in {test_run, build, typecheck, lint} after an edit (the EV1 intent table), or `requests_verification` on a classified prompt | Contract-only on the backend. This repo captures the facts; a backend computes the rate, and `insights --local` computes it from locally labeled prompts. |
+| Pushback rate | `prompt_intent` on classified prompts | Contract-only on the backend. This repo captures the facts; a backend computes the rate, and `insights --local` computes it from locally labeled prompts. |
+| Refinement-to-repair ratio | `prompt_intent` on classified follow-up prompts | Contract-only on the backend. This repo captures the facts; a backend computes the ratio, and `insights --local` computes it from locally labeled prompts. |
+| Wholesale-accept rate | `tool_intent = edit` events, `prompt_intent` and `requests_verification` on the session's prompts, and `lines_changed` on each edit as the weight | Contract-only for the rate on the backend. A backend computes detection and the lines-weighted metric, gated behind the classifier gate, and `insights --local` computes it from locally labeled prompts. Claude Code only. |
+| Model-fit rate | `task_scope` on classified task and repair prompts (emitted beside `prompt_intent`); a scope-to-class map maintained by the backend; complete sessions only | Captured. This repo emits the fact; a backend computes the verdict, and `insights --local` computes it from locally labeled prompts and the usage read from transcripts. |
 
 Model-fit is judged only over **complete** sessions, where every task and repair prompt carries
 a known scope and no prompt went unclassified because classification was gated or failed, so an
@@ -452,7 +470,7 @@ under-powered model, where either could be the cause.
 
 | Reading | Needs | Status |
 | :-- | :-- | :-- |
-| Repair attribution | `prompt_intent` and `task_scope` on classified prompts, and the session's model-fit decision | Contract-only. This repo captures the facts and renders the counts; a backend computes the readings. |
+| Repair attribution | `prompt_intent` and `task_scope` on classified prompts, and the session's model-fit decision | Contract-only on the backend. This repo captures the facts and renders the counts; `insights --local` computes the readings when prompts carry the local classifier's labels. |
 
 **The thresholds are the backend's, and provisional.** What makes a session repair-heavy, and how
 low a context share counts as low, are set during calibration and live in the backend, never in
