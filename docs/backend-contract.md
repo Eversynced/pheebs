@@ -487,15 +487,15 @@ team views at all answers `404`, and the client reports an unavailable route. Bo
 which sends a manager off to fix a token that is fine.
 
 **Who appears by name.** A developer with `opt_out` set is never a row in `practice_heatmap` or
-`signals_by_engineer`. They still count everywhere that names nobody — the funnel, the team stats,
-and the medians — because dropping them from an aggregate misstates the team without protecting
-anyone. Those two views carry `engineers_named` and `engineers_withheld` so a manager can tell a
+`signals_by_engineer`. They still count in the funnel and the team stats, which name nobody,
+because dropping them from those misstates the team without protecting anyone. Those two views carry `engineers_named` and `engineers_withheld` so a manager can tell a
 nine-row table over a team of nine from the same table over a team of twelve. `engineers_withheld`
 is a count and never a list; naming who was withheld defeats withholding them.
 
-Note what that means for the median on `signals_by_engineer`: it is computed over the whole cohort,
-not over the rows shown. It answers "is this normal here", and a median over a filtered team
-answers a different question while looking identical.
+The medians are the exception. The median on `signals_by_engineer` and the weekly medians in
+`median_movement` leave opted-out developers out, because a median printed beside the named rows
+can give a withheld value away. A signal with fewer than three values has no median: over one or
+two people it is just their values.
 
 **Availability is per view, not just per section.** The eight views do not cost the same to build.
 `practice_heatmap` needs the event stream; `signals_by_engineer` needs classifier labels;
