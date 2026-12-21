@@ -6,6 +6,14 @@ Pheebs was developed privately before this repository was opened. That history i
 so this changelog starts at the first public release rather than linking commits that cannot
 be resolved.
 
+## [2.2.0](https://github.com/Eversynced/pheebs/compare/v2.1.0...v2.2.0) (2026-12-18)
+
+
+### Features
+
+* **insights:** add --explain to define the terms in the report ([107dd81](https://github.com/Eversynced/pheebs/commit/107dd8104078a9948c26e9cc6f3244eeb8c2f56b))
+* **insights:** add --explain to define the terms in the report ([3e56306](https://github.com/Eversynced/pheebs/commit/3e5630694150f58705134cd750ded035625b80b1))
+
 ## [2.1.0](https://github.com/Eversynced/pheebs/compare/v2.0.0...v2.1.0) (2026-12-17)
 
 
