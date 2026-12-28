@@ -370,7 +370,7 @@ pheebs config unset <key>          # reset a setting to its default (or clear th
 
 | Setting | Default | Description |
 |---|---|---|
-| `base-url` | _(unset, local-only)_ | The backend endpoint. Unset means nothing is sent. |
+| `base-url` | _(unset, local-only)_ | The backend endpoint. Unset means no event is sent; see `classify`. |
 | `auto-update` | `off` | Once-a-day background self-update. Off by default: it installs in a detached, silent process, so it is opt-in. `pheebs doctor` reports when a newer version exists. |
 | `classify` | `local` | `local` classifies Claude Code prompts through your own `claude -p`, sending your configured model provider or gateway the prompt and the end of the agent's previous message and storing only the label; `off` disables it. `on` is accepted and means `local` |
 | `token` | unset | Your Pheebs API token (identity + auth) |

@@ -8,7 +8,8 @@ Pheebs captures how developers interact with AI coding agents. It registers hook
 in Claude Code, turns each hook payload into a generic event,
 writes it to a local JSONL log, and optionally sends it to a backend the user
 configures. It ships local-only: `DEFAULT_BASE_URL` is the empty string, so an
-install that is never pointed at a backend sends nothing.
+install that is never pointed at a backend sends no event. Prompt classification
+is the one thing that leaves the machine by default (invariant 1).
 
 The pipeline, the event envelope, and the contract are described in
 [`docs/architecture.md`](./docs/architecture.md). Read it before changing what

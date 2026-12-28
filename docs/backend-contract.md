@@ -129,7 +129,8 @@ ignore.
 
 ## Prompt labels
 
-A Claude Code prompt event carries `prompt_intent`, and when the classifier answered,
+A Claude Code prompt event carries `prompt_intent`, unless the developer switched classification
+off, and when the classifier answered,
 `requests_verification`, `task_scope` and a `classifier_version` of the form
 `claude-code:<model>@<codebook>`. A backend that only trusts labels from versions it has gated
 needs to admit that version, or it will ignore every label. No route receives prompt text.
@@ -497,7 +498,7 @@ shape of the answer.
 ## Building one
 
 Start from [`examples/backend-node/server.js`](../examples/backend-node/server.js) — it implements
-all three required routes, serves the optional `/ingest/batch` idempotently on `event_id`, answers
+both required routes, serves the optional `/ingest/batch` idempotently on `event_id`, answers
 `/insights` with `enabled: false`, leaves `/insights/team` unimplemented so it falls through to a
 `404`, appends to JSONL, and runs with `node server.js`. Point a client at it:
 

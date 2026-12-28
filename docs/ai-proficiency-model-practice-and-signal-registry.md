@@ -396,7 +396,7 @@ is `approval` with the flag true.
   headline is the share of AI-edited lines that landed in flagged sessions, weighted by
   `lines_changed`, with the plain session share as a secondary.
 
-When prompt classification is disabled prompt intents are set as `unclassified`.
+When prompt classification is disabled the prompt event carries no `prompt_intent`.
 
 The classifier is revised: its prompt, its model, its execution backend, the class set, or the
 flag definition. So `classifier_version` goes along with every label.
