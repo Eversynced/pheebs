@@ -45,12 +45,27 @@ describe("openapi.yaml", () => {
   });
 
   it("says in the contract doc that 1.14.0 leaves opted-out developers out of team numbers", () => {
-    expect(spec).toContain('\n  version: "1.14.0"\n');
     const doc = readFileSync(
       join(import.meta.dirname, "..", "docs", "backend-contract.md"),
       "utf-8",
     );
     expect(doc).toContain("Contract 1.14.0 keeps opted-out developers out");
+  });
+
+  it("documents the team event routes as optional, and /insights/team as deprecated", () => {
+    expect(spec).toContain('\n  version: "1.15.0"\n');
+    expect(spec).toContain("\n  /insights/team/roster:\n");
+    expect(spec).toContain("\n  /insights/team/events:\n");
+    expect(spec).toMatch(
+      /\n {2}\/insights\/team:\n {4}get:\n {6}summary: .*\n {6}deprecated: true\n/,
+    );
+    const doc = readFileSync(
+      join(import.meta.dirname, "..", "docs", "backend-contract.md"),
+      "utf-8",
+    );
+    expect(doc).toContain("Contract 1.15.0 adds `/insights/team/roster`");
+    expect(doc).not.toContain("still count in the funnel");
+    expect(spec).not.toContain("still count in the funnel");
   });
 
   it("carries the version that deprecated Cursor and Codex, and marks what they produced", () => {

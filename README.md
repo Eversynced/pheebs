@@ -273,8 +273,8 @@ This reads `GET /insights/team` and needs a backend and a manager token from an 
 `pheebs --help` lists `--team` once a manager's token has been set, so after a promotion re-run
 `pheebs config set token`; the flag works either way. Anyone else gets a plain refusal, because the
 backend checks the role on every call. Developers who opted out are never a row in the two tables
-that name people, and each says how many were withheld. A view the backend cannot produce says why
-in one line rather than printing zeros.
+that name people, add nothing to the team's figures, and each of those tables says how many were
+withheld. A view the backend cannot produce says why in one line rather than printing zeros.
 
 ## Setup in detail
 

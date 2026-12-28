@@ -5,10 +5,11 @@ its report on the developer's machine; that report is described in the
 [README](../README.md#local-and-backend-reports) and in
 [`@eversynced/pheebs-core`](https://github.com/Eversynced/pheebs-core), not here. This document is
 for someone who wants one anyway: the client holds a base URL and a per-developer token, nothing
-else, and anything that answers the two required routes is a Pheebs backend. Three more are
-optional: `/ingest/batch`, which takes queued events in bulk, and two read by `pheebs insights`:
-`/insights`, the engineer's own report, and `/insights/team`, the same model across a team for a
-manager. A fourth, `/otel`, is deprecated.
+else, and anything that answers the two required routes is a Pheebs backend. The others are
+optional: `/ingest/batch`, which takes queued events in bulk; `/insights`, the engineer's own
+report; and `/insights/team/roster` with `/insights/team/events`, which serve a manager the team's
+events to compute the team report from. `/insights/team`, the report computed by the backend, and
+`/otel` are deprecated.
 
 [`openapi.yaml`](../openapi.yaml) at the repo root is the normative schema, and
 [`examples/backend-node/`](../examples/backend-node/) is a working implementation
@@ -26,7 +27,9 @@ Read it before implementing, because three of these are easy to get backwards.
 | `POST /validate-token` | none | Yes, at token-set time |
 | `POST /otel/v1/{traces,metrics,logs}` | `Bearer <token>` | No. Deprecated, optional |
 | `GET /insights` | `Bearer <token>` | Optional, read by `pheebs insights` |
-| `GET /insights/team` | `Bearer <token>`, manager | Optional, read by `pheebs insights --team` |
+| `GET /insights/team/roster` | `Bearer <token>`, manager | Optional |
+| `GET /insights/team/events` | `Bearer <token>`, manager | Optional, served with the roster |
+| `GET /insights/team` | `Bearer <token>`, manager | Deprecated, optional, read by `pheebs insights --team` |
 
 Every route answers `405` on a wrong method rather than `404`. Most frameworks conflate the two
 unless told otherwise, which leaves a caller unable to tell an unknown path from a wrong verb.
@@ -131,6 +134,11 @@ Contract 1.14.0 keeps opted-out developers out of the medians and the `repair_at
 `/insights/team`, and counts every one of them in `engineers_withheld`, whatever window was asked
 for. No route or property changes shape.
 
+Contract 1.15.0 adds `/insights/team/roster` and `/insights/team/events`, both optional, and
+deprecates `/insights/team`: see [team events](#team-events-optional-manager-only). On every team
+route, a developer who opted out adds nothing to the funnel counts, the team stats, the medians
+or the sums. A backend that serves only `/insights/team` stays conformant once it does the same.
+
 ## Prompt labels
 
 A Claude Code prompt event carries `prompt_intent`, unless the developer switched classification
@@ -182,7 +190,7 @@ allowed, `id`, `developer`, `tenant`, `role`, `opt_out`, and on rejection a `rea
 ignore it.
 
 `role` is `engineer` or `manager`, and it is **display only on every route**. The client caches it
-to decide whether to offer `pheebs insights --team`; `/insights/team` resolves the role from the
+to decide whether to offer `pheebs insights --team`; every team route resolves the role from the
 token's own record on every call regardless. Absent means `engineer`, so a backend with no notion
 of roles hands out no team views.
 
@@ -190,7 +198,7 @@ of roles hands out no team views.
 classification, which runs on the developer's machine where no backend can refuse them. The client
 caches it and narrows it only: an opt-out reaches the machine on revalidation, and an opt-in waits
 for `pheebs config set token`. It does not suppress ingest. If you mean to stop capture for a
-developer, enforce it server-side.
+developer, enforce it server-side. The team routes withhold an opted-out developer on the backend.
 
 **A 5xx is not a verdict.** The client treats it as "backend unreachable" and degrades offline,
 preserving any identity it had already resolved. A `4xx` is a real rejection and the token is not
@@ -396,7 +404,86 @@ only Claude Code emits that telemetry. For a developer whose log has no such ses
 nothing to compute, and `available: false` with `insufficient_data` beats a report of zeros, which
 reads as "you saved nothing" rather than "we cannot see this".
 
-## `/insights/team` (optional, manager-only)
+## Team events (optional, manager-only)
+
+Two reads a client computes the team report from, with
+[`@eversynced/pheebs-core`](https://github.com/Eversynced/pheebs-core). The backend stores events,
+serves them by team and decides who is served; it computes no view.
+
+`GET /insights/team/roster?days=30` says who the events cover:
+
+```json
+{
+  "as_of": "2026-03-31T12:00:00.000Z",
+  "since": "2026-02-28",
+  "days": 30,
+  "team": { "kind": "tenant", "engineers": 3, "name": "Dunder Mifflin" },
+  "consented": true,
+  "developers": ["jim", "pam"],
+  "withheld": 1
+}
+```
+
+`GET /insights/team/events?developer=pam&since=2026-02-28` returns one developer's events:
+
+```json
+{
+  "developer": "pam",
+  "events": [
+    {
+      "timestamp": "2026-03-20T10:00:00.000Z",
+      "event": "tool_use_completed",
+      "session_id": "s-1",
+      "ai_tool": "claude_code",
+      "codebase": "dunder/api",
+      "version": "1.4.0",
+      "tool_name": "Bash",
+      "tool_intent": "test_run"
+    }
+  ],
+  "next": "57"
+}
+```
+
+**The window.** `days` is clamped and reported as on `/insights`. `since` reaches back
+`max(days, 28) + 1` days from `as_of`, because the repertoire window is 28 days whatever was
+asked, and a session that began the day before the window has to arrive whole. A client takes
+`as_of` as its "today", so both sides agree on the window. `since` on the events route may not be
+after today, nor more than 367 days before it.
+
+**Paging.** A page holds at most 1000 events, in the order they were stored. Pass `next` back as
+`after` until a page arrives without one, which is an empty page; a short page does not end the
+walk. An event stored during a walk may or may not be served, and a session that began before
+`since` is served only from `since` on.
+
+**Only the fields the report reads.** The schema lists them (`TeamEvent`). Anything else the
+backend stores for an event stays there, and a null or empty value is left off rather than sent.
+Without the tenant's prompt-collection consent, the four prompt labels are left off too:
+`prompt_intent`, `task_scope`, `requests_verification` and `classifier_version`.
+
+**Who is served.** Opted-out developers' events are never served, they are never a row, and they
+add nothing to the funnel, the team stats, the medians or the sums. The roster only counts them,
+in `withheld`. A developer is withheld when any token they have held in the tenant, revoked ones
+included, has `opt_out`, so a new token does not start naming them again. That includes a manager
+asking about their own team; `/insights` still answers them. A developer whose tokens are all
+revoked has left and is neither named nor counted. A manager whose token has no tenant gets
+`"team": null` and no developers.
+
+**Gate every call.** Resolve the role, consent and who is withheld on each request, never from an earlier
+roster. The events route answers a withheld developer, a departed one and an unknown handle with
+the same `404 {"error": "Not found"}`, without reading their events, so this route cannot be used
+to probe for an opt-out. Two rosters can still show one: a handle leaves `developers` as
+`withheld` rises.
+
+A token that is not a manager's gets `403`, a missing or malformed parameter on the events route
+`400`, a failed read `500` with no detail, and a wrong method `405`. A backend that does not serve these routes answers
+`404` on the roster.
+
+## `/insights/team` (deprecated, optional, manager-only)
+
+Deprecated in 1.15.0 in favor of [team events](#team-events-optional-manager-only), with the
+report computed on the client. `pheebs insights --team` reads this route, and a backend may still
+serve only this one.
 
 `GET /insights/team?days=30` with a manager's token. Same shape as `/insights` with one addition,
 the cohort it answered for:
@@ -458,17 +545,22 @@ caller, which is right rather than a gap — no token on it is a manager's. One 
 team views at all answers `404`, and the client reports an unavailable route. Both beat `401`,
 which sends a manager off to fix a token that is fine.
 
-**Who appears by name.** A developer with `opt_out` set is never a row in `practice_heatmap` or
-`signals_by_engineer`. They still count in the funnel and the team stats, which name nobody,
-because dropping them from those misstates the team without protecting anyone. Those two views carry `engineers_named` and `engineers_withheld` so a manager can tell a
-nine-row table over a team of nine from the same table over a team of twelve. `engineers_withheld`
-is a count and never a list; naming who was withheld defeats withholding them. It counts every
-opted-out developer in the cohort, whatever window was asked for.
+### Who appears by name
 
-The medians and `repair_attribution` are the exceptions. The median on `signals_by_engineer`, the
-weekly medians in `median_movement` and the repair sum leave opted-out developers out, because each
-could give a withheld developer away. A signal with fewer than three values has no median: over one or
-two people it is just their values.
+A developer with `opt_out` set on any token they have held in the tenant, revoked ones included,
+is never a row in `practice_heatmap` or `signals_by_engineer`, and adds nothing to the funnel
+counts, the team stats, the medians or the sums: a total printed beside the named rows can give a
+withheld value away. `team.engineers` still counts them, and
+`adoption_funnel` carries them only in `insufficient_data`. A backend that does not send that
+field leaves them out, so the three counts sum to less than `engineers`.
+
+The two views that name people carry `engineers_named` and `engineers_withheld` so a manager can
+tell a nine-row table over a team of nine from the same table over a team of twelve.
+`engineers_withheld` is a count and never a list; naming who was withheld defeats withholding
+them. It counts every opted-out developer in the cohort, whatever window was asked for.
+
+A signal with fewer than three values has no median: over one or two people it is just their
+values.
 
 **Availability is per view, not just per section.** The eight views do not cost the same to build.
 `practice_heatmap` needs the event stream; `signals_by_engineer` needs classifier labels;
@@ -479,7 +571,7 @@ zero.
 
 **Parts, not percentages**, as everywhere else here. `adoption_funnel` sends three engineer counts
 per practice, not a recurring share, and may add a fourth, `insufficient_data`, for engineers whose
-state cannot be judged yet, so the rows sum to `engineers`. `team_stats` sends counts against stated denominators —
+state cannot be judged yet, opted-out developers among them, so the rows sum to `engineers`. `team_stats` sends counts against stated denominators:
 `team.engineers` for the reuse stats, its own `repos` for the repo stats. `wholesale_watch` sends
 unchallenged over total for this window and the one before, rather than two shares and a delta: a
 share that moved from 31% to 38% over a shrinking team is not the movement those numbers suggest.
@@ -506,8 +598,8 @@ shape of the answer.
 
 Start from [`examples/backend-node/server.js`](../examples/backend-node/server.js) — it implements
 both required routes, serves the optional `/ingest/batch` idempotently on `event_id`, answers
-`/insights` with `enabled: false`, leaves `/insights/team` unimplemented so it falls through to a
-`404`, appends to JSONL, and runs with `node server.js`. Point a client at it:
+`/insights` with `enabled: false`, leaves the three team routes unimplemented so they fall through
+to a `404`, appends to JSONL, and runs with `node server.js`. Point a client at it:
 
 ```bash
 pheebs config set base-url http://localhost:8787

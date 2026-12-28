@@ -2,7 +2,7 @@
 // routes in ../../openapi.yaml so you can point a real client at something and watch events land,
 // plus two optional ones: /ingest/batch, which the client's background sender uses, and
 // /insights, whose sections all answer `enabled: false` because computing them needs data this
-// server does not keep. The other optional route, /insights/team, is left
+// server does not keep. The other optional routes, the three under /insights/team, are left
 // unimplemented, which the contract expresses as a 404. It also still accepts the deprecated
 // /otel, because a client from before the deprecation exports to it.
 //
@@ -263,12 +263,13 @@ async function handle(req, res) {
   const url = new URL(req.url, "http://localhost"); // pathname without the query string
 
   // The insights routes are the only GETs in the contract; everything else is POST.
-  if (url.pathname === "/insights" || url.pathname === "/insights/team") {
+  const isTeamRoute = /^\/insights\/team(\/roster|\/events)?$/.test(url.pathname);
+  if (url.pathname === "/insights" || isTeamRoute) {
     req.resume(); // drain, or the socket is torn down instead of answered cleanly
     if (req.method !== "GET") return json(res, 405, { error: "GET only" }, { allow: "GET" });
     // 404 rather than 403: this server does not serve team views at all, and 403 would claim it
     // does and that this caller is not entitled to them.
-    if (url.pathname === "/insights/team") {
+    if (isTeamRoute) {
       return json(res, 404, { error: "team views not implemented" });
     }
     return insights(req, res, url);

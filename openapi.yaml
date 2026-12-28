@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Pheebs backend contract
-  version: "1.14.0"
+  version: "1.15.0"
   description: |
     The routes a Pheebs backend answers. The client holds only a base URL and a
     per-developer token, so anything implementing this contract is a Pheebs backend.
@@ -13,7 +13,10 @@ info:
     `/insights` is optional, and `pheebs insights` reads it. Not serving it leaves a backend
     conformant; the command says so and exits non-zero, which is a report it cannot produce
     rather than a fault in the backend. `/ingest/batch` is optional too: a client that gets a
-    404 or 405 from it sends one event per `/ingest` request instead.
+    404 or 405 from it sends one event per `/ingest` request instead. `/insights/team/roster` and
+    `/insights/team/events` are optional, added in 1.15.0: they serve a team's events so the
+    client can compute the team report. `/insights/team` is deprecated in their favor, and a
+    backend may still serve only that one.
 
     Read `docs/backend-contract.md` alongside this file: it carries the failure semantics
     that a schema cannot express, and three of them are easy to get backwards.
@@ -276,7 +279,12 @@ paths:
   /insights/team:
     get:
       summary: The team report, for a manager
+      deprecated: true
       description: |
+        Deprecated in 1.15.0: compute the team report on the client from `/insights/team/roster`
+        and `/insights/team/events` instead. Still optional and still valid to serve, alone or
+        beside them.
+
         The same model read across a team instead of one engineer, and what
         `pheebs insights --team` renders. Optional in exactly the way `/insights` is: a backend
         that does not answer it is still a Pheebs backend, and the client says the route is
@@ -294,13 +302,12 @@ paths:
         grants this route, and a token whose record says `engineer` gets `403` whatever the client
         sends. A client that hides the `--team` flag is a courtesy to the reader, not the gate.
 
-        **Who appears by name.** A developer with `opt_out` set is never a row in
-        `practice_heatmap` or `signals_by_engineer`. They still count in the funnel and the team
-        stats, which name nobody, because dropping them there would misstate the team rather than
-        protect anyone. The medians and `repair_attribution` are the exceptions: they leave
-        opted-out developers out, because either could give a withheld developer away. The two
-        views that do name people carry `engineers_named` and `engineers_withheld`, so a nine-row
-        table over a team of nine is distinguishable from the same table over a team of twelve.
+        **Opted-out developers.** A developer with `opt_out` set on any token they have held in the
+        tenant, revoked ones included, is never a row, and adds nothing
+        to the funnel counts, the team stats, any median or any sum. `team.engineers` still counts
+        them, and the funnel may carry them as `insufficient_data`. The two views that name people
+        carry `engineers_named` and `engineers_withheld`, so a nine-row table over a team of nine
+        is distinguishable from the same table over a team of twelve.
 
         **Parts, not percentages**, as everywhere else in this contract: a view reports its
         numerator and its denominator and lets the consumer decide the rounding.
@@ -351,6 +358,108 @@ paths:
             with the developer's name on it.
         "405":
           description: "Any method but `GET`, carrying `Allow: GET`, as on every route here."
+
+  /insights/team/roster:
+    get:
+      summary: Who a manager's team events cover
+      description: |
+        The first of two reads a client computes the team report from: whose events are served,
+        and how many developers are only counted. Optional. A backend that does not serve it
+        answers `404`, which a client reads as unavailable, not as a failure.
+
+        **Manager-only**, enforced on every call from the role on the token's own record, before
+        anything about the team is read.
+
+        **Opted-out developers are counted, never named.** A developer is withheld when any token
+        they have held in the tenant, revoked ones included, has `opt_out` set. The caller is no
+        exception: an opted-out manager reads their own numbers from `/insights`. A developer
+        whose tokens are all revoked has left, and is neither named nor counted.
+      operationId: getTeamRoster
+      parameters:
+        - name: days
+          in: query
+          required: false
+          description: Window, counted back from now, clamped and reported exactly as on `/insights`.
+          schema:
+            type: integer
+            default: 30
+            minimum: 1
+            maximum: 365
+      responses:
+        "200":
+          description: The cohort, as of this call.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TeamRoster" }
+        "401":
+          description: Token rejected.
+        "403":
+          description: The token is valid and is not a manager's.
+        "405":
+          description: "Any method but `GET`, carrying `Allow: GET`."
+        "500":
+          description: The read failed. No detail of the failure is in the body.
+
+  /insights/team/events:
+    get:
+      summary: One developer's events, a page at a time
+      description: |
+        The events of one developer named by `/insights/team/roster`. Optional, and served
+        together with it. A client walks a developer's events by passing each page's `next` back
+        as `after`, until a page comes back without one. A short page does not end the walk.
+
+        **Every call is gated again.** The role and who is withheld are resolved on each request,
+        never taken from an earlier roster, so an opt-out applies from the next call. A withheld
+        developer, one who has left and a handle outside the team get the same `404`, status and
+        body, so a manager cannot probe who opted out. No events are read for any of them.
+
+        An event stored while a walk is in progress may or may not be served. A session that began
+        before `since` is served only from `since` on.
+      operationId: getTeamEvents
+      parameters:
+        - name: developer
+          in: query
+          required: true
+          description: A handle from the roster's `developers`.
+          schema: { type: string }
+        - name: since
+          in: query
+          required: true
+          description: |
+            First UTC day to serve, normally the roster's `since`. Not after today, and at most 367
+            days before it.
+          schema: { type: string, format: date }
+        - name: after
+          in: query
+          required: false
+          description: The previous page's `next`. Opaque to the client. Absent on the first page.
+          schema: { type: string }
+      responses:
+        "200":
+          description: One page, in the order the backend stored the events.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TeamEventsPage" }
+        "400":
+          description: A missing, malformed or out-of-range parameter. No events are read.
+        "401":
+          description: Token rejected.
+        "403":
+          description: The token is valid and is not a manager's.
+        "404":
+          description: |
+            No events to serve for that handle: withheld, departed or unknown, indistinguishably.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error: { type: string, const: Not found }
+        "405":
+          description: "Any method but `GET`, carrying `Allow: GET`."
+        "500":
+          description: The read failed. No detail of the failure is in the body.
 
 components:
   securitySchemes:
@@ -768,7 +877,7 @@ components:
           description: |
             Which report this token can draw. Display only on this route, and on every route: the
             client caches it to decide whether to offer `pheebs insights --team`, and that is a
-            courtesy, not a gate. `/insights/team` resolves the role from the token's own record
+            courtesy, not a gate. Every team route resolves the role from the token's own record
             on every call and answers `403` when it is not `manager`, so a client that lies about
             this field, or a developer who edits it in `~/.pheebs/`, gains nothing. Absent means
             `engineer`, so a backend that has no notion of roles rejects team views by default.
@@ -777,6 +886,7 @@ components:
           description: |
             The client caches it, and an opted-out developer's prompts are not classified. It does
             not suppress ingest. Enforce it server-side if you mean it to.
+            The team routes withhold an opted-out developer on the backend.
         prompt_collection:
           type: boolean
           deprecated: true
@@ -1271,11 +1381,123 @@ components:
         engineers:
           type: integer
           description: |
-            Developers in the cohort, including any withheld from the views that name people. The
+            Developers in the cohort, including any withheld because they opted out. The
             denominator for every share a consumer computes from this report.
         name:
           type: string
           description: A display name for the cohort, if the backend has one. Never required.
+
+    TeamRoster:
+      type: object
+      required: [as_of, since, days, team, consented, developers, withheld]
+      properties:
+        as_of:
+          type: string
+          format: date-time
+          description: When the cohort was read. A client takes it as "today" when computing.
+        since:
+          type: string
+          format: date
+          description: |
+            First day to request events from: `max(days, 28) + 1` days before the day of `as_of`.
+            28 days is the repertoire window, whatever `days` asks, and the extra day keeps whole a
+            session that began the day before the window.
+        days:
+          type: integer
+          description: The window actually used, which may be smaller than the one requested.
+        team:
+          description: Null when the manager's token has no tenant, so there is no team.
+          oneOf:
+            - { $ref: "#/components/schemas/TeamCohort" }
+            - { type: "null" }
+        consented:
+          type: boolean
+          description: |
+            The tenant's prompt-collection consent. When false, events carry no prompt label.
+        developers:
+          type: array
+          description: |
+            Handles whose events are served, sorted. Never a withheld developer.
+          items: { type: string }
+        withheld:
+          type: integer
+          description: |
+            Developers in the cohort whose events are not served because they opted out, whatever
+            window was asked for. A count and never a list. `team.engineers` is this plus the
+            length of `developers`.
+
+    TeamEventsPage:
+      type: object
+      required: [developer, events]
+      properties:
+        developer: { type: string }
+        events:
+          type: array
+          maxItems: 1000
+          items: { $ref: "#/components/schemas/TeamEvent" }
+        next:
+          type: string
+          description: |
+            Opaque cursor to pass back as `after`. Present on every non-empty page and absent on
+            the empty one that ends the walk.
+
+    TeamEvent:
+      type: object
+      description: |
+        One stored event, cut down to what the team report reads. Each property means what it
+        means on the event the client sent, and sits at the top level as it does there. A property the event
+        did not carry, or carried as null or "", is left off. Nothing outside this list is served:
+        no `developer`, `source` or `event_id`. `prompt_intent`, `task_scope`,
+        `requests_verification` and `classifier_version` are left off when the tenant has no
+        prompt-collection consent at the time of the call.
+      required: [timestamp, event, session_id, ai_tool, codebase, version]
+      properties:
+        timestamp: { type: string, format: date-time }
+        event: { type: string }
+        session_id: { type: string }
+        ai_tool: { type: string }
+        codebase: { type: string }
+        version: { type: string }
+      propertyNames:
+        enum:
+          - timestamp
+          - event
+          - session_id
+          - ai_tool
+          - codebase
+          - version
+          - agent_type
+          - artifact_type
+          - background_task_count
+          - cache_read_tokens
+          - cache_write_tokens
+          - classifier_version
+          - command_name
+          - command_sequence
+          - effort
+          - from_model
+          - from_subagent
+          - input_tokens
+          - is_interrupt
+          - is_parallel_worker
+          - lines_changed
+          - mcp_server_name
+          - model
+          - output_tokens
+          - permission_mode
+          - prompt_intent
+          - requests_verification
+          - role
+          - run_in_background
+          - start_source
+          - subagent_model
+          - switch_source
+          - task_scope
+          - to_model
+          - tool_intent
+          - tool_name
+          - trigger_type
+          - vcs_action
 
     TeamRepertoireInsights:
       description: |
@@ -1296,7 +1518,8 @@ components:
         How deep adoption runs, past a usage count: per practice, how many of the team have never
         been seen doing it, have done it, and do it repeatedly. The read is the recurring edge.
 
-        Names nobody, so it counts every developer in the cohort, opted out or not.
+        Names nobody. A developer with `opt_out` set is in no `unobserved`, `adopted` or
+        `recurring` count, only in `insufficient_data` when that is sent.
       allOf:
         - $ref: "#/components/schemas/InsightsSection"
         - type: object
@@ -1305,8 +1528,8 @@ components:
               type: array
               description: |
                 One row per practice. The counts are engineers and sum to the cohort's
-                `engineers` (with `insufficient_data`, when sent), so a consumer can draw the bar
-                without being handed a share.
+                `engineers` (with `insufficient_data`, when sent), less any opted-out developers
+                when it is not, so a consumer can draw the bar without being handed a share.
               items:
                 type: object
                 required: [name, unobserved, adopted, recurring]
@@ -1323,7 +1546,7 @@ components:
                       Engineers whose state for this practice cannot be judged yet, optional. A
                       backend that sends it makes the four counts sum to the cohort's `engineers`,
                       and a client that does not know it ignores it, so the three required counts
-                      then sum to less.
+                      then sum to less. Opted-out developers are counted here and nowhere else.
 
     PracticeHeatmap:
       description: |
@@ -1371,8 +1594,8 @@ components:
     TeamStats:
       description: |
         The receipts for enablement work: which artifacts earned voluntary reuse, which repos have
-        active scaffolding. Aggregates only, with no per-engineer attribution anywhere in it, so
-        every developer in the cohort counts toward every stat.
+        active scaffolding. Aggregates only, with no per-engineer attribution anywhere in it.
+        Developers with `opt_out` set add nothing to any stat, `repos` included.
 
         Each row carries a count against a stated denominator rather than a share, following the
         rest of this contract: `engineers` on the reuse stats is out of the cohort's `engineers`,
