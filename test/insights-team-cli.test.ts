@@ -152,7 +152,7 @@ describe("pheebs insights --team: output", () => {
     reply = ok(ALL_OFF);
     const { stdout } = await cli(manager, "insights", "--team");
     expect(stdout).toContain("Adoption funnel: not enough sessions yet to say anything");
-    expect(stdout).toContain("Judgement signals: off for your tenant");
+    expect(stdout).toContain("Judgement signals: off: your tenant or you");
     expect(stdout).not.toMatch(/\b0\b/);
   });
 

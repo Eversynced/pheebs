@@ -1,10 +1,11 @@
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { readJsonFile, writeJsonFile } from "./pheebs-store.js";
 
 // No endpoint ships. Pheebs runs local-only until a developer points it at a backend with
 // `pheebs config set base-url` / `pheebs init`, so an install that is never configured
-// cannot send anything anywhere. The empty string is the "no backend" value throughout;
+// sends no event anywhere. The empty string is the "no backend" value throughout;
 // `hasBackend()` is the check, never a truthiness test on a route helper.
 export const DEFAULT_BASE_URL = "";
 
@@ -68,6 +69,8 @@ export function autoUpdateEnabled(): boolean {
 
 export function classifyMode(): ClassifyMode {
   const cfg = readConfig();
+  // Present but unreadable, as in a read that lands mid-write, could be hiding an `off`.
+  if (!cfg && existsSync(CONFIG_PATH)) return "off";
   return cfg?.classify === false && cfg.classifyLocally !== true ? "off" : "local";
 }
 

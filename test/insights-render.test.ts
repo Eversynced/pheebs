@@ -179,7 +179,7 @@ describe("renderInsights — unavailable sections", () => {
     const off = (reason: string) =>
       render({ days: 30, sections: { repertoire: { enabled: false, reason } } }, WIDE).join("\n");
     expect(off("insufficient_data")).toContain("not enough sessions yet");
-    expect(off("no_consent")).toContain("prompt collection");
+    expect(off("no_consent")).toContain("not agreed");
     expect(off("not_implemented")).toContain("does not produce it");
   });
 
@@ -815,9 +815,7 @@ describe("renderInsights — saying what it does not know", () => {
 
   it("treats a section that never says it is on as off", () => {
     const out = render({ days: 30, sections: { repertoire: { reason: "no_consent" } } }, WIDE);
-    expect(out).toContain(
-      "Repertoire: off for your tenant, which has not enabled prompt collection",
-    );
+    expect(out).toContain("Repertoire: off: your tenant or you have not agreed to it");
   });
 
   it("says a trend was unusable instead of dropping the signal silently", () => {

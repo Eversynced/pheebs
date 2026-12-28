@@ -228,7 +228,7 @@ export function renderTable(
 
 export const REASON_TEXT: Record<string, string> = {
   insufficient_data: "not enough sessions yet to say anything",
-  no_consent: "off for your tenant, which has not enabled prompt collection",
+  no_consent: "off: your tenant or you have not agreed to it",
   not_implemented: "this backend does not produce it",
   needs_classifier_gate:
     "needs prompts labeled by the local classifier (`pheebs config set classify local`); labels from a backend do not count here",

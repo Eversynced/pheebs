@@ -380,6 +380,17 @@ describe("init and doctor scope", () => {
     expect(runScoped("init", "--no-otel").stdout).not.toContain("claude -p");
   });
 
+  it("warns at install that a key or helper is not the account classification runs on", () => {
+    writeFileSync(
+      join(home, ".claude", "settings.json"),
+      JSON.stringify({ apiKeyHelper: "/opt/helper-secret.sh" }),
+    );
+    const { stdout } = runScoped("init", "--no-otel");
+
+    expect(stdout).toContain("apiKeyHelper is set, but local classification ignores it");
+    expect(stdout).not.toContain("secret");
+  });
+
   it("writes user-level settings with --global", () => {
     const result = runScoped("init", "--global", "--no-otel");
 

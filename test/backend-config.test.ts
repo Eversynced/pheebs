@@ -84,6 +84,7 @@ describe("autoUpdateEnabled / classifyMode", () => {
   });
 
   it("classify is local unless switched off, whatever an older client stored", () => {
+    existsSyncMock.mockReturnValue(false);
     expect(classifyMode()).toBe("local");
     withConfig({ classify: true });
     expect(classifyMode()).toBe("local");
@@ -92,6 +93,12 @@ describe("autoUpdateEnabled / classifyMode", () => {
     withConfig({ classify: true, classifyLocally: true });
     expect(classifyMode()).toBe("local");
     withConfig({ classify: false });
+    expect(classifyMode()).toBe("off");
+  });
+
+  // A hook can read the file while `config set classify off` is writing it.
+  it("classify is off when the config file is there but unreadable", () => {
+    withConfig(null);
     expect(classifyMode()).toBe("off");
   });
 
