@@ -41,7 +41,7 @@ change.
    consent, sends the prompt to the configured backend only, and stores the
    returned label rather than the text. Its local mode (`classify local`) sends
    the prompt, and the last 600 characters of the agent's previous message text,
-   nowhere but the developer's own Claude Code model provider (on Anthropic, the
+   nowhere but the developer's own configured model provider or gateway (on Anthropic, the
    account stored with `claude /login`), so it skips `prompt_collection` but still honors the developer's opt-out. That
    is the session's own account unless the session authenticates some other way
    (an env key or an `apiKeyHelper`, which the child does not use), and

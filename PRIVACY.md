@@ -19,9 +19,8 @@ Three facts up front, because they determine everything else:
      tells you when a newer version exists instead.
    - **Local classification**: **off by default.** If you opt in with
      `pheebs config set classify local`, each Claude Code prompt, with the end of the agent's
-     previous message, goes through your own `claude -p` to whichever model provider your Claude
-     Code uses (Anthropic by default, or Bedrock or Vertex when configured), with or without a
-     backend. Only the label is stored. See [Local mode](#local-mode).
+     previous message, goes through your own `claude -p` to the model provider or gateway your
+     Claude Code is configured to use (Anthropic by default), with or without a backend. Only the label is stored. See [Local mode](#local-mode).
 2. **One feature sends raw text off your machine, and only one:** prompt classification. It is
    gated on consent (or, in local mode, sent only through your own Claude Code), disableable, and
    described in full below. In local mode it also sends the end of the agent's previous message.
@@ -209,9 +208,9 @@ your token or contacting anything.
 pheebs config set classify local
 ```
 
-The prompt goes to a headless `claude -p` on your machine, and from there to whichever model
-provider your Claude Code uses: Anthropic by default, under your `/login` account, or Bedrock or
-Vertex when configured. With it goes the end of the agent's previous message: up to the last 600 characters
+The prompt goes to a headless `claude -p` on your machine, and from there to the model provider or
+gateway your Claude Code is configured to use (Anthropic by default, under your `/login` account).
+With it goes the end of the agent's previous message: up to the last 600 characters
 of its text, which can contain code, file paths or anything else the agent wrote. Pheebs reads it
 from the last 1 MB of the session's transcript
 ([`src/transcript-context.ts`](./src/transcript-context.ts)), without tool calls or tool results.

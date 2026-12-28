@@ -138,7 +138,9 @@ describe("config set", () => {
     alternateAuthSourcesMock.mockReturnValue(["ANTHROPIC_API_KEY", "apiKeyHelper"]);
     await runConfig(["set", "classify", "local"]);
     expect(logs.join("\n")).toContain("ANTHROPIC_API_KEY and apiKeyHelper");
-    expect(logs.join("\n")).toContain("/login");
+    expect(logs.join("\n")).toContain(
+      "go through your own `claude -p` to whatever model provider or gateway",
+    );
   });
 
   it("lists three credentials as a sentence", async () => {
@@ -155,7 +157,7 @@ describe("config set", () => {
 
   it("does not warn about other credentials when there are none", async () => {
     await runConfig(["set", "classify", "local"]);
-    expect(logs.join("\n")).not.toContain("/login");
+    expect(logs.join("\n")).not.toContain("model provider");
   });
 
   it("says so when switching to local finds the token revoked, and pulls it from OTel", async () => {
