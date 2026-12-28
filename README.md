@@ -239,9 +239,10 @@ With a backend set, it reads the backend's optional `GET /insights` route instea
 backend's window.
 
 Under the judgement signals, the local report also counts review passes: of the sessions with an AI
-edit from pheebs 0.8.0 or later, how many ran a review sub-agent after an edit. Older sessions are
-left out because they do not record a sub-agent's role, and a review run in a separate session is
-not credited to the work it reviewed.
+edit from pheebs 0.8.0 or later, how many ran a recognized reviewer (`code-reviewer`) after an edit.
+Other reviewers, plugin and custom ones included, are not counted, so the number is a minimum. Older
+sessions are left out because they do not record a sub-agent's role, and a review run in a separate
+session is not credited to the work it reviewed.
 
 A section that cannot be produced says so in one line and gives the reason, rather than reporting a
 zero that reads like a measurement.

@@ -8,6 +8,7 @@
 
 import stringWidth from "string-width";
 import wrapAnsi from "wrap-ansi";
+import { REVIEWER_AGENT_TYPES } from "./hooks/role.js";
 import type {
   Attribution,
   Cost,
@@ -476,10 +477,14 @@ function renderReviewPass(signals: Signal[], opts: RenderOptions): string[] {
       );
     }
     const { sessions, reviewed } = reviewPass;
-    return wrap(
-      `Review pass: ${formatCount(reviewed)} of ${formatCount(sessions)} session${sessions === 1 ? "" : "s"} with an AI edit from pheebs 0.8.0 or later ran a review sub-agent after an edit`,
-      opts.width,
-    );
+    const measured = `${formatCount(sessions)} session${sessions === 1 ? "" : "s"} with an AI edit from pheebs 0.8.0 or later`;
+    const names = REVIEWER_AGENT_TYPES.join(", ");
+    // A bare zero reads as "no review happened", when reviewers outside the table are invisible here.
+    const found =
+      reviewed === 0
+        ? `no recognized reviewer (${names}) seen after an edit in ${measured}`
+        : `${reviewed < sessions ? "at least " : ""}${formatCount(reviewed)} of ${measured} ran a recognized reviewer (${names}) after an edit`;
+    return wrap(`Review pass: ${found}. Other reviewers are not counted.`, opts.width);
   });
 }
 

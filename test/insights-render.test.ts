@@ -1235,11 +1235,14 @@ describe("renderInsights: review pass", () => {
 
   it("prints the reviewed sessions over the sessions that could show a review", () => {
     expect(draw(coverage({ sessions: 4, reviewed: 1 }))).toContain(
-      "Review pass: 1 of 4 sessions with an AI edit from pheebs 0.8.0 or later ran",
+      "Review pass: at least 1 of 4 sessions with an AI edit from pheebs 0.8.0 or later ran a recognized reviewer (code-reviewer) after an edit. Other reviewers are not counted.",
     );
-    expect(draw(coverage({ sessions: 1, reviewed: 0 }))).toContain(
-      "Review pass: 0 of 1 session with",
+    expect(draw(coverage({ sessions: 4, reviewed: 4 }))).toContain("Review pass: 4 of 4 sessions");
+    const none = draw(coverage({ sessions: 1, reviewed: 0 }));
+    expect(none).toContain(
+      "Review pass: no recognized reviewer (code-reviewer) seen after an edit in 1 session with an AI edit from pheebs 0.8.0 or later. Other reviewers are not counted.",
     );
+    expect(none).not.toMatch(/\b0 of/);
   });
 
   it("prints one reason line, and no count, when it was not measured", () => {
