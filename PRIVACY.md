@@ -251,6 +251,28 @@ no token, it also adds the token counts and model ids it reads from the transcri
 sessions to the log, as `session_token_usage` rows. With an endpoint and a token set, the background
 process has already written them and `--local` adds nothing.
 
+## What a manager can read
+
+This applies when your events go to a team or self-hosted backend that serves the team routes of
+[the contract](./docs/backend-contract.md#team-events-optional-manager-only). Out of the box,
+nothing is sent, so there is nothing to read.
+
+- **A manager can read your events one by one** where the backend serves team events, under your
+  developer name, with their timestamps. The fields are the ones listed as `TeamEvent` in
+  [`openapi.yaml`](./openapi.yaml): tags, counts, token totals and model ids, and names such as the
+  codebase, the slash command or skill, and the MCP server. Prompt labels are included only if the
+  backend serves them for your team, which can include labels from local classification.
+- **A manager can also see your practice states and judgement signals by name**, on a backend
+  that computes the team report itself (`/insights/team`).
+- **Never your prompt text.** No event carries it.
+- **If you opted out, none of your events are served.** The manager sees only how many developers
+  opted out. The client still sends your events, and the backend may drop them or keep them without
+  serving them. Opting out does not take back what a manager already fetched. A manager who knows who is on
+  the team, or who compares two rosters, can tell who opted out.
+
+The client cannot enforce this: it is what the contract requires of a backend. Whoever runs the
+backend can see everything it stores, so ask them.
+
 ## See it for yourself
 
 The local JSONL is the durable copy and it is plain text. Read it:

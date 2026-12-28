@@ -238,7 +238,8 @@ paths:
         dashboard layer, this route is the engineer's, and per-developer data seen by anyone but
         that developer turns a coaching tool into a surveillance one. The single exception is
         `team_median` on a judgement signal, which answers "is this normal here" without naming
-        anyone or ranking anything.
+        anyone or ranking anything, and that leaves opted-out
+        developers out.
 
         Availability, not zeros. A section that cannot be computed says so with `enabled: false`
         and a `reason`. Reporting a real-looking zero to a developer whose data was never
@@ -372,7 +373,8 @@ paths:
 
         **Opted-out developers are counted, never named.** A developer is withheld when any token
         they have held in the tenant, revoked ones included, has `opt_out` set. The caller is no
-        exception: an opted-out manager reads their own numbers from `/insights`. A developer
+        exception. A backend may drop a withheld developer's events at ingest or store and withhold
+        them: what matters is that they are never served and only counted here. A developer
         whose tokens are all revoked has left, and is neither named nor counted.
       operationId: getTeamRoster
       parameters:
@@ -413,6 +415,13 @@ paths:
         developer, one who has left and a handle outside the team get the same `404`, status and
         body, so a manager cannot probe who opted out. No events are read for any of them.
 
+        **The cursor reveals nothing.** `next` is opaque and belongs to the developer it was issued
+        for. It carries nothing about other developers' rows, so a backend never hands out a
+        global row id or any position in the whole store: the gaps between such values would show
+        a manager other developers' activity, opted-out developers' included. Encoding an id is
+        not enough if the client can decode it. An `after` that was not issued for this `developer`
+        gets `400`, and no events are read.
+
         An event stored while a walk is in progress may or may not be served. A session that began
         before `since` is served only from `since` on.
       operationId: getTeamEvents
@@ -432,11 +441,11 @@ paths:
         - name: after
           in: query
           required: false
-          description: The previous page's `next`. Opaque to the client. Absent on the first page.
+          description: The previous page's `next` for the same developer. Opaque. Absent on the first page.
           schema: { type: string }
       responses:
         "200":
-          description: One page, in the order the backend stored the events.
+          description: One page, in a stable order the backend chooses.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/TeamEventsPage" }
@@ -690,6 +699,20 @@ components:
           type: string
         background_task_count:
           type: integer
+        run_in_background:
+          type: boolean
+          description: |
+            On `tool_use_completed` and `tool_use_failed`, `true` when the call's input asked to
+            run in the background. Never sent as `false`.
+        lines_changed:
+          type: integer
+          description: |
+            On `tool_use_completed` for an edit, lines added plus removed. Absent, not 0, when the
+            tool's response has no recognized shape.
+        is_parallel_worker:
+          type: boolean
+          deprecated: true
+          description: Cursor only, on `subagent_spawned`. No current client sends it.
         session_cron_count:
           type: integer
         task_id:
@@ -1238,6 +1261,10 @@ components:
             The one team number in this contract, and deliberately a median rather than a list. It
             answers "is this normal here", which a developer cannot get from their own row. It is
             not a ranking, not a peer breakdown, and not a leaderboard.
+
+            A developer with `opt_out` set on any token they have held in the tenant, revoked ones
+            included, is left out of it, as out of every team figure. Otherwise a manager's own
+            report would move with a withheld developer's activity.
         trend:
           type: array
           description: |
@@ -1413,7 +1440,10 @@ components:
         consented:
           type: boolean
           description: |
-            The tenant's prompt-collection consent. When false, events carry no prompt label.
+            Whether this backend serves prompt labels for the team. When false, events carry no
+            prompt label. Separate from `prompt_collection` on `/validate-token`, which is about
+            sending prompt text: a backend may refuse the text and still serve labels a developer
+            produced with local classification.
         developers:
           type: array
           description: |
@@ -1438,8 +1468,9 @@ components:
         next:
           type: string
           description: |
-            Opaque cursor to pass back as `after`. Present on every non-empty page and absent on
-            the empty one that ends the walk.
+            Opaque cursor to pass back as `after` for the same developer. It reveals nothing about
+            other developers' rows. Present on every non-empty page and absent on the empty one
+            that ends the walk.
 
     TeamEvent:
       type: object
@@ -1448,8 +1479,8 @@ components:
         means on the event the client sent, and sits at the top level as it does there. A property the event
         did not carry, or carried as null or "", is left off. Nothing outside this list is served:
         no `developer`, `source` or `event_id`. `prompt_intent`, `task_scope`,
-        `requests_verification` and `classifier_version` are left off when the tenant has no
-        prompt-collection consent at the time of the call.
+        `requests_verification` and `classifier_version` are left off when the backend does not
+        serve prompt labels for the team at the time of the call.
       required: [timestamp, event, session_id, ai_tool, codebase, version]
       properties:
         timestamp: { type: string, format: date-time }

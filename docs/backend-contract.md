@@ -116,8 +116,8 @@ Contract 1.11.0 narrows the client to Claude Code, which always sends `ai_tool: 
 Nothing is removed from the schema: a backend may still receive `ai_tool` values `cursor` and
 `codex`, the events `tool_invoked`, `compaction_completed` and `permission_requested`, and the
 properties `rule_attachment_count`, `fast_mode`, `status`, `failure_type`, `permission_type`,
-`approved`, `conversation_id` and `generation_id` (each marked `deprecated: true`) from an older
-client, or from an event queued before the upgrade. A backend that validates strictly should keep
+`approved`, `conversation_id`, `generation_id` and `is_parallel_worker` (each marked
+`deprecated: true`) from an older client, or from an event queued before the upgrade. A backend that validates strictly should keep
 accepting them. `artifact_type` keeps `codex_skills` and `cursor_commands`, which describe files in
 a repository, not the agent in use.
 
@@ -137,7 +137,8 @@ for. No route or property changes shape.
 Contract 1.15.0 adds `/insights/team/roster` and `/insights/team/events`, both optional, and
 deprecates `/insights/team`: see [team events](#team-events-optional-manager-only). On every team
 route, a developer who opted out adds nothing to the funnel counts, the team stats, the medians
-or the sums. A backend that serves only `/insights/team` stays conformant once it does the same.
+or the sums, nor to `team_median` on `/insights`. A backend that serves only `/insights/team`
+stays conformant once it does the same.
 
 ## Prompt labels
 
@@ -302,7 +303,9 @@ answer for a developer with too few sessions, and must never be rendered as a ze
 
 **The caller's own data, never anyone else's.** Identity comes from the token, as on
 `/validate-token`. No peer comparison, no leaderboard. The one exception is `team_median` on a
-judgement signal, which answers "is this normal here" without naming anyone.
+judgement signal, which answers "is this normal here" without naming anyone. It leaves opted-out
+developers out, by the same definition as [the team routes](#team-events-optional-manager-only):
+otherwise a manager's own report would move with a withheld developer's activity.
 
 ### The `repertoire` section
 
@@ -441,7 +444,7 @@ serves them by team and decides who is served; it computes no view.
       "tool_intent": "test_run"
     }
   ],
-  "next": "57"
+  "next": "q7Lm2xTzR4aVbN9c"
 }
 ```
 
@@ -451,25 +454,37 @@ asked, and a session that began the day before the window has to arrive whole. A
 `as_of` as its "today", so both sides agree on the window. `since` on the events route may not be
 after today, nor more than 367 days before it.
 
-**Paging.** A page holds at most 1000 events, in the order they were stored. Pass `next` back as
-`after` until a page arrives without one, which is an empty page; a short page does not end the
+**Paging.** A page holds at most 1000 events, in a stable order the backend chooses. Pass `next`
+back as `after` until a page arrives without one, which is an empty page; a short page does not end the
 walk. An event stored during a walk may or may not be served, and a session that began before
 `since` is served only from `since` on.
 
+**The cursor reveals nothing.** `next` is opaque and belongs to the developer it was issued for.
+It must carry nothing about other developers' rows, so never hand out a global row id or any
+position in the whole store: a manager could send values of their own, find where each served
+event sits, and read the gaps as other developers' activity, opted-out developers' included.
+Encoding an id is not enough if the client can decode it. An `after` that was not issued for
+this developer gets `400`, without reading events.
+
 **Only the fields the report reads.** The schema lists them (`TeamEvent`). Anything else the
 backend stores for an event stays there, and a null or empty value is left off rather than sent.
-Without the tenant's prompt-collection consent, the four prompt labels are left off too:
-`prompt_intent`, `task_scope`, `requests_verification` and `classifier_version`.
+When the roster says `consented: false`, the four prompt labels are left off too:
+`prompt_intent`, `task_scope`, `requests_verification` and `classifier_version`. `consented` says
+whether this backend serves prompt labels for the team. It is not `prompt_collection` on
+`/validate-token`, which is about sending prompt text: a backend may refuse the text and still
+serve labels a developer produced with local classification.
 
 **Who is served.** Opted-out developers' events are never served, they are never a row, and they
 add nothing to the funnel, the team stats, the medians or the sums. The roster only counts them,
 in `withheld`. A developer is withheld when any token they have held in the tenant, revoked ones
 included, has `opt_out`, so a new token does not start naming them again. That includes a manager
-asking about their own team; `/insights` still answers them. A developer whose tokens are all
+asking about their own team. Nothing here requires storing a withheld developer's events: a
+backend may drop them at ingest, answering as it does for any accepted event, or store and
+withhold them, as long as it never serves them and only counts the developer. A developer whose tokens are all
 revoked has left and is neither named nor counted. A manager whose token has no tenant gets
 `"team": null` and no developers.
 
-**Gate every call.** Resolve the role, consent and who is withheld on each request, never from an earlier
+**Gate every call.** Resolve the role, whether labels are served and who is withheld on each request, never from an earlier
 roster. The events route answers a withheld developer, a departed one and an unknown handle with
 the same `404 {"error": "Not found"}`, without reading their events, so this route cannot be used
 to probe for an opt-out. Two rosters can still show one: a handle leaves `developers` as
