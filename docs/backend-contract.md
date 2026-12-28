@@ -5,7 +5,7 @@ its report on the developer's machine; that report is described in the
 [README](../README.md#local-and-backend-reports) and in
 [`@eversynced/pheebs-core`](https://github.com/Eversynced/pheebs-core), not here. This document is
 for someone who wants one anyway: the client holds a base URL and a per-developer token, nothing
-else, and anything that answers the three required routes is a Pheebs backend. Three more are
+else, and anything that answers the two required routes is a Pheebs backend. Three more are
 optional: `/ingest/batch`, which takes queued events in bulk, and two read by `pheebs insights`:
 `/insights`, the engineer's own report, and `/insights/team`, the same model across a team for a
 manager. A fourth, `/otel`, is deprecated.
@@ -24,7 +24,6 @@ Read it before implementing, because three of these are easy to get backwards.
 | `POST /ingest` | `Bearer <token>` | No, sent from a background process. The fallback when `/ingest/batch` is not served |
 | `POST /ingest/batch` | `Bearer <token>` | No, sent from a background process. Optional |
 | `POST /validate-token` | none | Yes, at token-set time |
-| `POST /classify-prompt` | `Bearer <token>` | Yes, ~2.5s budget |
 | `POST /otel/v1/{traces,metrics,logs}` | `Bearer <token>` | No. Deprecated, optional |
 | `GET /insights` | `Bearer <token>` | Optional, read by `pheebs insights` |
 | `GET /insights/team` | `Bearer <token>`, manager | Optional, read by `pheebs insights --team` |
@@ -122,6 +121,26 @@ a repository, not the agent in use.
 Contract 1.12.0 deprecates `/otel`: see [`/otel`](#otel-deprecated-optional). A backend written
 for 1.11.0 needs no change.
 
+Contract 1.13.0 removes `/classify-prompt`: the client labels prompts itself, through the
+developer's own `claude -p`, and sends a backend only the label, on the prompt event. A backend
+written for 1.12.0 needs no change to stay conformant, and can keep the route while older clients
+still call it. It also deprecates `prompt_collection` on `/validate-token`, which current clients
+ignore.
+
+## Prompt labels
+
+A Claude Code prompt event carries `prompt_intent`, and when the classifier answered,
+`requests_verification`, `task_scope` and a `classifier_version` of the form
+`claude-code:<model>@<codebook>`. A backend that only trusts labels from versions it has gated
+needs to admit that version, or it will ignore every label. No route receives prompt text.
+
+`task_scope` sizes the work a prompt asks for, as `mechanical`, `bounded`, `cross_cutting`,
+`open_ended` or `n/a`, and only task-shaped and repair-shaped prompts are sized. It describes work,
+not models: which model is enough for which scope belongs in a consumer's table, next to prices
+that also change. A field missing because the classifier degraded and a field set to `n/a` because
+the prompt was not a task are different facts, and a backend that collapses them will report scope
+coverage it does not have.
+
 ## `/ingest/batch` (optional)
 
 `{ "events": [envelope, ...], "droppedSinceLastSend": n }`, at most 500 events. The client writes
@@ -153,21 +172,20 @@ size; a single event still too large is dropped, and `pheebs doctor` reports it.
 ## `/validate-token`
 
 Unauthenticated — the token being validated travels in the body. Returns `allowed` plus, when
-allowed, `id`, `developer`, `tenant`, `role`, `opt_out`, `prompt_collection`, and on rejection a
-`reason`.
+allowed, `id`, `developer`, `tenant`, `role`, `opt_out`, and on rejection a `reason`.
+`prompt_collection` is deprecated in 1.13.0: a backend may still send it, and current clients
+ignore it.
 
 `role` is `engineer` or `manager`, and it is **display only on every route**. The client caches it
 to decide whether to offer `pheebs insights --team`; `/insights/team` resolves the role from the
 token's own record on every call regardless. Absent means `engineer`, so a backend with no notion
 of roles hands out no team views.
 
-`opt_out` does two things in the current client. It changes a message printed by
-`pheebs config set token`, and it stops `classify local`, which has no backend to refuse the
-developer. The client caches it and narrows it only: an opt-out reaches the machine on
-revalidation, and an opt-in waits for `pheebs config set token`. It does not suppress ingest, and
-it does not gate backend classification. There, `prompt_collection: false` is the only response
-field that stops prompt text being sent. If you mean to stop capture for a developer, enforce it
-server-side.
+`opt_out` changes a message printed by `pheebs config set token`, and stops prompt
+classification, which runs on the developer's machine where no backend can refuse them. The client
+caches it and narrows it only: an opt-out reaches the machine on revalidation, and an opt-in waits
+for `pheebs config set token`. It does not suppress ingest. If you mean to stop capture for a
+developer, enforce it server-side.
 
 **A 5xx is not a verdict.** The client treats it as "backend unreachable" and degrades offline,
 preserving any identity it had already resolved. A `4xx` is a real rejection and the token is not
@@ -181,63 +199,13 @@ One more asymmetry worth knowing: the client does **not** read `allowed` on this
 branches on `reason === "revoked"` and on the presence of `id`. A rejection must therefore **omit
 `id`**, or the token is stored as valid and its identity used on every event.
 
-`prompt_collection` is the consent gate for the next route. It is cached locally at token-set time.
-A session start revalidates the token at most every 12 hours, bounded at 2 seconds, and that
-refresh **only narrows**: a revoke reaches the machine within the TTL, but a grant waits until the
-developer re-runs `pheebs config set token`. A machine that never starts a session, or never reaches
-the backend, keeps the cached value. **Enforce consent again on every `/classify-prompt` call; that
-is the only gate that actually revokes.**
+A session start revalidates the token at most every 12 hours, bounded at 2 seconds.
 
 The same revalidation resolves the `id` of a token stored while the backend was unreachable, and
 deletes a revoked token from the machine along with any config an older client wrote that carries it, so expect
 `/validate-token` calls from hooks, not only from `pheebs config set token`. Only `revoked` deletes the token. A 2xx without an `id` drops the cached
-identity and consent; a non-2xx answer keeps them, since a proxy sends those as often as the
+identity; a non-2xx answer keeps it, since a proxy sends those as often as the
 backend does, and is retried after an hour.
-
-## `/classify-prompt`
-
-Takes `{ "prompt": "..." }`, returns `{ "allowed": bool, "result": { "label", ... } }`.
-
-This is the only route that receives raw developer content, and it carries obligations the others
-do not:
-
-- **Answer within 2.5 seconds.** The client aborts at `CLASSIFY_TIMEOUT_MS` and degrades to
-  `unclassified`. A slow classifier is not a broken one, but it is a useless one.
-- **Enforce consent again, server-side.** The client already checks the token's
-  `prompt_collection` before sending, but a client check is not a control. Return
-  `allowed: false` and the client records `unclassified`.
-- **Do not persist the prompt.** The client stores only the returned label and promises its users
-  that Pheebs does not keep the text. A backend that logs prompts breaks that promise on the
-  client's behalf.
-- Hold the model credential yourself. The client ships none, by design.
-
-Any degraded response — non-2xx, `allowed: false`, a missing `result.label`, a timeout — lands the
-same way: `prompt_intent: "unclassified"`, no error surfaced, no blocking.
-
-A client set to `classify local` never calls this route. Its Claude Code prompt events still carry
-`prompt_intent`, `requests_verification` and `task_scope`, under a `classifier_version` of the form
-`claude-code:<model>@<codebook>`. A backend that only trusts labels from versions it has gated
-needs to admit that version too, or it will ignore every local label.
-
-### `result.task_scope`
-
-Optional, and additive: `mechanical`, `bounded`, `cross_cutting`, `open_ended`, or `n/a`. It sizes
-the work a prompt asks for, and only task-shaped and repair-shaped prompts are sized. A backend
-that does not size tasks omits the field and stays conformant.
-
-**The client forwards it onto the prompt event**, beside `prompt_intent`, and never derives it
-locally: sizing a task from the prompt on-machine is the keyword-rule approach a classifier exists
-to replace. A value off the enum is copied through rather than dropped or corrected, the same rule
-`prompt_intent` follows — the client is not a second opinion on a table it does not own. Absent
-whenever the classifier degraded, so absence is not `n/a`.
-
-It describes work, not models. Naming a tier here (`use_haiku`) would bake a mapping that changes
-with every model release into the label on the prompt, where it cannot be revised. Which model is
-enough for which scope belongs in a consumer's table, next to prices that also change.
-
-Absence is not `n/a`. A field missing because the classifier degraded and a field set to `n/a`
-because the prompt was not a task are different facts, and a backend that collapses them will
-report scope coverage it does not have.
 
 ## `/otel` (deprecated, optional)
 
@@ -310,14 +278,14 @@ of `judgement_signals`, and say `not_implemented` for the rest without being any
 
 **They are gated differently, which is why availability is per section.** `repertoire` needs only a
 valid token: it shows a developer their own telemetry back. `judgement_signals` needs classifier
-labels for four of its five, which in turn need the tenant's `prompt_collection` consent, since a
-label descends from reading a prompt. Only `verification_coverage` survives without either, and it
-undercounts. One flag over the whole report would hide views the caller is entitled to.
+labels for four of its five, which arrive on prompt events only from developers who left
+classification on. Only `verification_coverage` survives without them, and it undercounts. One flag
+over the whole report would hide views the caller is entitled to.
 
-`reason` is deliberately specific rather than a bare `false`. `no_consent` is not a secret from the
-caller, since `/validate-token` already hands the same client its tenant's `prompt_collection`, and
-an unexplained `false` is indistinguishable from a broken backend. `insufficient_data` is the
-honest answer for a developer with too few sessions, and must never be rendered as a zero.
+`reason` is deliberately specific rather than a bare `false`. `no_consent` says the backend is
+withholding the section for a tenant or developer that has not agreed to it, which an unexplained
+`false` cannot: that is indistinguishable from a broken backend. `insufficient_data` is the honest
+answer for a developer with too few sessions, and must never be rendered as a zero.
 
 **The caller's own data, never anyone else's.** Identity comes from the token, as on
 `/validate-token`. No peer comparison, no leaderboard. The one exception is `team_median` on a
@@ -402,8 +370,7 @@ measurement; this is one way of drawing it.
 
 It carries its own `available` and `reason` rather than the section's `enabled`, because the
 section can be on while pricing is off. It needs no consent flag of its own: `model_fit` already
-needs a scope label per prompt, so a tenant without `prompt_collection` has no fit rate for this
-to price.
+needs a scope label per prompt, so without labels there is no fit rate for this to price.
 
 Only the over-provisioned half of the signal reaches a figure. An under-powered session is counted
 in `split` and priced nowhere, because the stronger model is the arm nobody ran.

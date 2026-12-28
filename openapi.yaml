@@ -1,12 +1,13 @@
 openapi: 3.1.0
 info:
   title: Pheebs backend contract
-  version: "1.12.0"
+  version: "1.13.0"
   description: |
     The routes a Pheebs backend answers. The client holds only a base URL and a
     per-developer token, so anything implementing this contract is a Pheebs backend.
 
-    Three routes are required: `/ingest`, `/validate-token` and `/classify-prompt`. `/otel` is
+    Two routes are required: `/ingest` and `/validate-token`. `/classify-prompt` is removed in
+    1.13.0: the client labels prompts on the developer's machine. `/otel` is
     deprecated in 1.12.0 and optional: the client no longer configures the exporter, and an
     older client keeps sending to it until it updates.
     `/insights` is optional, and `pheebs insights` reads it. Not serving it leaves a backend
@@ -136,7 +137,7 @@ paths:
 
   /validate-token:
     post:
-      summary: Resolve a token to an identity and its consent flags
+      summary: Resolve a token to an identity and its opt-out
       description: |
         Unauthenticated: the token being validated travels in the body.
 
@@ -170,47 +171,6 @@ paths:
         "500":
           description: |
             Treated as unreachable, not as a rejection. The client degrades offline.
-
-  /classify-prompt:
-    post:
-      summary: Classify one prompt into a single intent label
-      description: |
-        The only route that receives raw developer content, which brings obligations the
-        others do not:
-
-        - Answer within 2500 ms. The client aborts at that point and degrades.
-        - Enforce consent again server-side. The client checks the token's
-          `prompt_collection` before sending, but a client-side check is not a control.
-        - Do not persist the prompt. The client promises its users that Pheebs does not keep
-          prompt text; a backend that logs prompts breaks that promise on its behalf.
-        - Hold the model credential yourself. The client ships none.
-
-        Every degraded path — non-2xx, `allowed:false`, missing `result.label`, timeout —
-        lands identically: the event records `prompt_intent: "unclassified"`.
-      operationId: classifyPrompt
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [prompt]
-              properties:
-                prompt: { type: string }
-      responses:
-        "200":
-          description: A classification verdict.
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ClassifyResponse" }
-        "401":
-          description: Token rejected. The client degrades to `unclassified`.
-        "405":
-          description: |
-            Any method but `POST`, carrying `Allow: POST`. See `/insights` for why the status is
-            pinned rather than left to the framework.
-        "500":
-          description: The client degrades to `unclassified`.
 
   /otel/v1/{signal}:
     post:
@@ -709,12 +669,12 @@ components:
             Deprecated in 1.11.0: the client stops sending it, because Cursor and Codex support was removed. A backend may still hold or receive it from an older client.
         requests_verification:
           type: boolean
-          description: Rides on the prompt event beside `prompt_intent`, not only in ClassifyResponse.
+          description: Rides on the prompt event beside `prompt_intent`.
         classifier_version:
           type: string
           description: |
-            Rides on the prompt event beside `prompt_intent`. A client set to `classify local`
-            labels Claude Code prompts itself and stamps `claude-code:<model>@<codebook>`.
+            Rides on the prompt event beside `prompt_intent`. The client labels Claude Code prompts
+            itself and stamps `claude-code:<model>@<codebook>`.
         prompt_intent:
           type: string
           description: |
@@ -722,15 +682,12 @@ components:
         task_scope:
           type: string
           description: |
-            Sits beside `prompt_intent`, copied from the classifier and never derived by rule. Under
-            `classify local` the classifier is the client's own `claude -p` run.
+            Sits beside `prompt_intent`, copied from the classifier and never derived by rule. The
+            classifier is the client's own `claude -p` run.
             Absent whenever the classifier degraded, so absence is not `n/a`.
 
-            A plain string rather than `TaskScope`, and deliberately so. The client stores what the
-            backend said and never validates it, the same rule `prompt_intent` follows, so a
-            backend sizing on a vocabulary of its own produces an event this schema still
-            describes. `TaskScope` stays closed on `ClassifyResponse`, which is where it belongs:
-            it is the spec a backend is held to, not a claim about every row we will ever emit.
+            A plain string rather than `TaskScope`, and deliberately so: rows from an older client
+            carry what its backend classifier said, which may be a vocabulary of its own.
         artifact_type:
           type: string
           description: Emitted on `artifact_found` by the repo scan.
@@ -796,8 +753,7 @@ components:
           description: |
             Informational on THIS route: the client does not read it. It branches on `reason`
             and on the presence of `id`, so a rejection MUST omit `id` — otherwise the token
-            is stored as valid and its identity is used on every event. (`allowed` IS honored
-            on /classify-prompt.)
+            is stored as valid and its identity is used on every event.
         id:
           type: string
           description: The stable identity stamped onto events. Omit it to reject.
@@ -818,18 +774,13 @@ components:
         opt_out:
           type: boolean
           description: |
-            The client caches it, and under `classify local` an opted-out developer's prompts are
-            not classified on-machine. It does not suppress ingest, and it does not gate
-            `/classify-prompt` on the client: `prompt_collection: false` is the only field that
-            stops prompt text reaching the backend. Enforce it server-side if you mean it.
+            The client caches it, and an opted-out developer's prompts are not classified. It does
+            not suppress ingest. Enforce it server-side if you mean it to.
         prompt_collection:
           type: boolean
+          deprecated: true
           description: |
-            The tenant's consent gate for /classify-prompt. Cached locally at token-set time.
-            A session start revalidates the token at most every 12 hours, and that refresh
-            only narrows: a revoke reaches the machine within the TTL, a grant waits until the
-            developer re-runs `pheebs config set token`. Enforce consent again on every
-            /classify-prompt call; that is the only gate that actually revokes.
+            Deprecated in 1.13.0 and optional: a backend may still send it, and clients ignore it.
         reason:
           type: string
           description: |
@@ -837,35 +788,6 @@ components:
             below 500 to `{allowed:false, reason:"unknown"}` without parsing the body, so a
             403 carrying `revoked` is discarded. Send `revoked` in a 200 verdict.
           examples: [revoked, unknown]
-
-    ClassifyResponse:
-      type: object
-      required: [allowed]
-      properties:
-        allowed:
-          type: boolean
-          description: |
-            The server-side consent gate. `false` makes the client record `unclassified`.
-        result:
-          type: object
-          required: [label]
-          properties:
-            label:
-              type: string
-              description: The intent label stored as `prompt_intent`.
-            requests_verification:
-              type: boolean
-            classifier_version:
-              type: string
-            task_scope:
-              $ref: "#/components/schemas/TaskScope"
-              description: |
-                Optional. A backend that does not size tasks omits it, and stays conformant.
-
-                The client copies it onto the prompt event beside `prompt_intent`, and never
-                derives it locally: sizing a task from the prompt on-machine is the keyword-rule
-                approach a classifier exists to replace, and the map from a size to a model class
-                belongs to the consumer.
 
     TaskScope:
       type: string
@@ -913,8 +835,8 @@ components:
       description: |
         What every section shares. A section carries its own availability, because they are
         gated differently: `repertoire` needs only a valid token, while `judgement_signals`
-        needs classifier labels for four of its five, which in turn need the tenant's
-        prompt-collection consent. Only `verification_coverage` survives without either, and it
+        needs classifier labels for four of its five, which arrive only from developers who left
+        classification on. Only `verification_coverage` survives without them, and it
         undercounts. One flag over the whole report would hide views the caller is entitled to.
       required: [enabled]
       additionalProperties: true
@@ -925,10 +847,10 @@ components:
           type: string
           enum: [no_consent, not_implemented, insufficient_data]
           description: |
-            Why the section is off, present only when `enabled` is false. `no_consent` is not a
-            secret from the caller: `/validate-token` already hands the same client its tenant's
-            `prompt_collection`, and a bare `false` is indistinguishable from a broken backend,
-            which turns a policy answer into a support ticket. `insufficient_data` is the honest
+            Why the section is off, present only when `enabled` is false. `no_consent` says the
+            backend is withholding it for a tenant or developer that has not agreed to it: a bare
+            `false` is indistinguishable from a broken backend, which turns a policy answer into a
+            support ticket. `insufficient_data` is the honest
             answer for a developer with too few sessions to say anything about, and must not be
             rendered as a zero.
 
@@ -963,9 +885,9 @@ components:
           description: |
             Its own flag rather than the section-level `enabled`, because the section it sits in
             can be on while this is off: the fit rate is the measurement and this is one way of
-            drawing it. There is no consent gate here, because there is nothing left to gate.
-            `model_fit` already needs a scope label per prompt, so a tenant without
-            `prompt_collection` has no fit rate for this to price.
+            drawing it. There is no consent gate here, because there is nothing left to gate:
+            `model_fit` already needs a scope label per prompt, so without labels there is no fit
+            rate for this to price.
         reason:
           type: string
           enum: [not_implemented, insufficient_data]
@@ -1112,8 +1034,8 @@ components:
         a classifier undercounts this signal rather than producing the same number by another
         route.
 
-        **Needs a prompt classifier**, for everything except `verification_coverage`, and so the
-        tenant's prompt-collection consent with it. A backend without either still answers this
+        **Needs prompt labels**, for everything except `verification_coverage`. A backend whose
+        events carry none still answers this
         section honestly with that single signal, which is a real report rather than a degraded
         one.
       allOf:
@@ -1515,8 +1437,7 @@ components:
     TeamJudgementSignalsInsights:
       description: |
         Layer 2 across the team. Same gating as the engineer's section, for the same reason: four
-        of the five signals need classifier labels, and so the tenant's prompt-collection consent
-        with them.
+        of the five signals need classifier labels.
 
         Views inside are gated again, because they do not cost the same to build. A backend with
         labels but no price table answers four of these five and says `not_implemented` on
