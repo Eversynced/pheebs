@@ -6,41 +6,35 @@ record, and where it goes — in enough detail that you can check the claims aga
 
 Three facts up front, because they determine everything else:
 
-1. **Out of the box, no telemetry leaves your machine.** No backend endpoint ships with the client
-   (`DEFAULT_BASE_URL` is the empty string in [`src/backend-config.ts`](./src/backend-config.ts)).
-   Until someone sets one, Pheebs writes JSONL to `~/.pheebs/logs/` and sends no event, no prompt,
-   and nothing else anywhere.
+1. **Out of the box, one thing leaves your machine: your prompts, to your own model provider.**
+   Each Claude Code prompt, with the end of the agent's previous message, goes through your own
+   `claude -p` to the model provider or gateway your Claude Code is configured to use (Anthropic by
+   default), and only a one-word label is stored. Turn it off with `pheebs config set classify off`.
+   See [Prompt classification](#prompt-classification-the-one-exception).
 
-   One thing does still contact the network, and it carries no telemetry. We would rather name it
-   than let you find it:
-   - **Self-update**: **off by default.** If you opt in with `pheebs config set auto-update on`,
-     a session start checks npm for a newer release once a day
-     ([`src/auto-update.ts`](./src/auto-update.ts)). Left alone, it never runs — `pheebs doctor`
-     tells you when a newer version exists instead.
-   - **Local classification**: **off by default.** If you opt in with
-     `pheebs config set classify local`, each Claude Code prompt, with the end of the agent's
-     previous message, goes through your own `claude -p` to the model provider or gateway your
-     Claude Code is configured to use (Anthropic by default), with or without a backend. Only the
-     label is stored. See [Local mode](#local-mode).
-2. **One feature sends raw text off your machine, and only one:** prompt classification. It is
-   gated on consent (or, in local mode, sent only through your own Claude Code), disableable, and
-   described in full below. In local mode it also sends the end of the agent's previous message.
+   No backend endpoint ships with the client (`DEFAULT_BASE_URL` is the empty string in
+   [`src/backend-config.ts`](./src/backend-config.ts)). Until someone sets one, no event and no
+   telemetry goes anywhere: Pheebs writes JSONL to `~/.pheebs/logs/`.
+
+   One more thing can contact the network, and it carries no telemetry. **Self-update** is **off by
+   default.** If you opt in with `pheebs config set auto-update on`, a session start checks npm for
+   a newer release once a day ([`src/auto-update.ts`](./src/auto-update.ts)). Left alone, it never
+   runs, and `pheebs doctor` tells you when a newer version exists instead.
+2. **One feature sends raw text off your machine, and only one:** prompt classification. It goes
+   only through your own Claude Code, never to a Pheebs backend, and you can switch it off.
    Everything else is derived locally and sent as a short tag.
 3. **Pheebs captures Claude Code sessions only.** No other agent is recorded.
 
-## Three setups
+## Two setups
 
 Which of these you run decides what is written and what is sent. The first is the default.
 
 | Setup | Written on your machine | Sent off it |
 |---|---|---|
-| **Local only** (no backend endpoint; `pheebs insights --local` reads the log) | The event log in `~/.pheebs/logs/`, your settings in `~/.pheebs/config.json`, the paths `pheebs init` wrote in `~/.pheebs/installs.json`, small state files (a developer-handle cache and, if you opt in to self-update, an update-check timestamp), a record per session and one read-state file in `~/.pheebs/sessions/`, and the token counts `pheebs insights` reads from finished sessions' transcripts (integers and a model id, as rows in the log). | Nothing, unless you opt in to self-update or `classify local` (see above). |
-| **Local plus backend** (endpoint and token set) | Everything above (with a backend, the background process writes the token rows to the log as it queues them), plus the send queue in `~/.pheebs/outbox/` and your token in `~/.pheebs/.token`. | Each event's envelope and tags (see [The envelope](#the-envelope)) in batches, the token counts as `session_token_usage` events, a token check at session start (about every 12 hours, sooner after an unanswered check), when you set the token and when you switch to `classify local`, and the `pheebs insights` request. No prompt text. |
-| **Backend with prompt classification** (as above, and your tenant has `prompt_collection` consent) | The same as the second row. The prompt text is not written, only the label that comes back. | Everything in the second row, and each prompt's text to the backend's `/classify-prompt`, which answers one label. See [Prompt classification](#prompt-classification--the-one-exception). |
+| **Local only** (no backend endpoint; `pheebs insights --local` reads the log) | The event log in `~/.pheebs/logs/`, your settings in `~/.pheebs/config.json`, the paths `pheebs init` wrote in `~/.pheebs/installs.json`, small state files (a developer-handle cache and, if you opt in to self-update, an update-check timestamp), a record per session and one read-state file in `~/.pheebs/sessions/`, and the token counts `pheebs insights` reads from finished sessions' transcripts (integers and a model id, as rows in the log). | Nothing to Pheebs. Prompts go to your own model provider for classification unless you switch it off, and the update check runs if you opt in (see above). |
+| **Local plus backend** (endpoint and token set) | Everything above (with a backend, the background process writes the token rows to the log as it queues them), plus the send queue in `~/.pheebs/outbox/` and your token in `~/.pheebs/.token`. | Each event's envelope and tags (see [The envelope](#the-envelope)) in batches, the token counts as `session_token_usage` events, a token check at session start (about every 12 hours, sooner after an unanswered check), when you set the token and when you run `pheebs config set classify local`, and the `pheebs insights` request. No prompt text. |
 
-A token stored without an endpoint is kept in `~/.pheebs/.token` and never used. An endpoint without a token writes and sends the same as this setup: the log only, no send queue and no request to the endpoint, prompt classification included. Only `pheebs insights` differs: it stops with an error asking for a token, and `pheebs insights --local` still reads the log. `pheebs config set classify local` is a fourth choice, independent of the three: the prompt and the
-end of the agent's previous message go to a headless `claude -p` of your own, and the Pheebs
-backend gets neither. See [Local mode](#local-mode).
+A token stored without an endpoint is kept in `~/.pheebs/.token` and never used. An endpoint without a token writes and sends the same as the first row: the log only, no send queue and no request to the endpoint. Only `pheebs insights` differs: it stops with an error asking for a token, and `pheebs insights --local` still reads the log. Prompt classification works the same in both setups, and the Pheebs backend never gets the prompt.
 
 ## What a row looks like
 
@@ -92,8 +86,8 @@ queue is discarded if you point Pheebs at a different backend or token, or unset
   repo scan does parse your *agent config* files, such as `.claude/settings.json`, in-process, to
   answer "are hooks configured?" as a boolean. Nothing from them is persisted.)
 - **File paths.** Not the file being edited, not the working directory.
-- **Prompt text**, except through classification (below). `prompt_length` — a character count —
-  is recorded instead.
+- **Prompt text.** Classification (below) reads it and keeps only a label. `prompt_length`, a character count, is
+  recorded too.
 - **Command strings.** A shell command is read in-process to derive a tag and then discarded.
 - **Tool output.** A Claude Code `tool_response` is read to count changed lines and never persisted.
 - **Git history, authorship, or diffs.** The repo scan uses git only to locate the repo root.
@@ -174,40 +168,11 @@ and setting or clearing the endpoint or clearing the token, sweep every file the
 settings file they handle ([`src/otel.ts`](./src/otel.ts)). `--no-otel` is still accepted and does
 nothing.
 
-## Prompt classification — the one exception
+## Prompt classification: the one exception
 
-On `prompt_submitted`, Pheebs can send your prompt to a backend `/classify-prompt` route, which
-returns a single intent label. This is the only feature that sends raw text off your machine.
-
-**In the default mode it requires all of:** classification enabled (default on), a backend endpoint configured, a
-stored token, and that token's tenant carrying `prompt_collection` consent
-([`src/classify.ts`](./src/classify.ts)). No prompt text is sent unless every one of them holds.
-
-The two failure shapes differ, and the difference is checkable in your own log:
-
-- **Classification off** — the event carries no `prompt_intent` field at all.
-- **On, but missing an endpoint, a token, or consent** — the event records
-  `prompt_intent: "unclassified"`, and still no prompt text is sent.
-
-What is stored is the label — `prompt_intent`, plus optional `requests_verification`,
-`classifier_version` and `task_scope` (how large the classifier judged the task, never which model
-should do it). **The prompt text itself is never written to your log and never stored by
-Pheebs.**
-
-Turn it off completely:
-
-```bash
-pheebs config set classify off
-```
-
-That is a client-side switch: with classification off, `classifyPrompt` returns before reading
-your token or contacting anything.
-
-### Local mode
-
-```bash
-pheebs config set classify local
-```
+On `prompt_submitted`, Pheebs labels your prompt with a single intent. It is **on by default**, needs
+no backend and no token, and is the only feature that sends raw text off your machine
+([`src/classify.ts`](./src/classify.ts)).
 
 The prompt goes to a headless `claude -p` on your machine, and from there to the model provider or
 gateway your Claude Code is configured to use (Anthropic by default, under your `/login` account).
@@ -215,18 +180,21 @@ With it goes the end of the agent's previous message: up to the last 600 charact
 of its text, which can contain code, file paths or anything else the agent wrote. Pheebs reads it
 from the last 1 MB of the session's transcript
 ([`src/transcript-context.ts`](./src/transcript-context.ts)), without tool calls or tool results.
-Pheebs writes neither to disk; only the label is stored.
+Pheebs writes neither to disk. What is stored is the label: `prompt_intent`, plus optional
+`requests_verification`, `classifier_version` and `task_scope` (how large the classifier judged the
+task, never which model should do it).
 
 An `ANTHROPIC_API_KEY` in the environment is removed from the child, because headless Claude
 Code would use it even where you declined it. So on the default provider both reach the account
 your session used unless the session itself authenticates some other way: an approved env key, or
 an `apiKeyHelper` in settings, which the child does not load; `pheebs config set classify local`
-warns when it finds either. Pheebs's backend never receives them, so the tenant's
-`prompt_collection` consent is not required. Your opt-out still is: an opted-out token gets
-`prompt_intent: "unclassified"` and nothing is run
-([`src/classify-local.ts`](./src/classify-local.ts)).
+warns when it finds either. An opted-out token gets `prompt_intent: "unclassified"` and nothing is
+run ([`src/classify-local.ts`](./src/classify-local.ts)).
 
 - **Claude Code only.** Nothing from any other agent is sent anywhere.
+- **Without `claude` on your `PATH`,** or when the run fails or passes its deadline, the event
+  records `prompt_intent: "unclassified"` and your session carries on.
+- **It uses your account.** Each prompt is one small model call on your own plan or key.
 - **No second transcript, no telemetry.** The child runs with `--no-session-persistence`, and
   hooks, settings, MCP servers and telemetry are switched off in it, so the classification
   call is not exported as your own usage.
@@ -234,14 +202,17 @@ warns when it finds either. Pheebs's backend never receives them, so the tenant'
   too, so a managed hook or a managed telemetry `env` block runs there as it does in your session.
 - **Windows needs the native `claude.exe`.** An npm-installed `claude.cmd` cannot be started
   without a shell, so every prompt records `unclassified`.
-- **The label still reaches your backend**, as `prompt_intent` on the event, with a
+- **The label reaches your backend**, if you set one, as `prompt_intent` on the event, with a
   `classifier_version` that starts `claude-code:`.
 
-Be precise about what the guarantee is worth. With consent enabled, the honest sentence is not
-"prompt text never leaves the machine" — it is "prompt text leaves the machine, reaches the
-backend you configured, is classified into one word, and is not persisted by Pheebs." What the
-backend does with it is a property of that backend. If you run your own, that is your call to
-make; if you use someone else's, ask them.
+Turn it off completely:
+
+```bash
+pheebs config set classify off
+```
+
+With classification off, `classifyPrompt` returns before reading your token or starting anything,
+and the event carries no `prompt_intent` field at all.
 
 ## The insights command
 
@@ -284,9 +255,10 @@ covered under [Old installs](#old-installs).)
 If a row looks wrong, that is a bug worth reporting.
 
 Two checks in the test suite back this up: [`test/no-secrets.test.ts`](./test/no-secrets.test.ts)
-fails if a backend credential or a hardcoded backend host is introduced into `src/`, and the
-transport tests assert that with no endpoint configured, neither an event nor a prompt
-produces a request.
+fails if a backend credential or a hardcoded backend host is introduced into `src/`, the
+transport tests assert that with no endpoint configured no event produces a request, and
+[`test/classify.test.ts`](./test/classify.test.ts) asserts that classifying a prompt makes none
+even with one configured.
 
 ## Reporting a problem
 

@@ -33,7 +33,8 @@ file per event, and starts a detached `pheebs flush` unless one is already runni
 is pending, then exits.
 The agent can wait for the hook process, so this is what keeps a slow or unreachable backend
 from stalling it ([`src/transports/http.ts`](../src/transports/http.ts)). Prompt
-classification is the one call a hook still makes, bounded at 2.5 seconds.
+classification is the one model call a hook still waits on, through the developer's own
+`claude -p`, bounded at 8 seconds ([`src/classify-local.ts`](../src/classify-local.ts)).
 
 The flusher lets the oldest event wait up to a minute, so one request carries a burst of hooks,
 unless a `turn_ended` or `session_end` is queued, or a prompt written seconds after its own
@@ -159,15 +160,9 @@ contract, never a driver of the schema. It reads the stored events and composes
 them. A field that only makes sense to one consumer's scoring model does not
 belong in an event.
 
-Two integration points exist for consumers that need more than stored rows:
+One integration point exists for consumers that need more than stored rows. Prompt labels are not
+one: the client writes `prompt_intent` itself, through the developer's own `claude -p`.
 
-- **`/classify-prompt`**, an optional backend route. When tenant consent is
-  present, the client sends the raw prompt and attaches the returned
-  `prompt_intent` to the event. It is best-effort and bounded: it degrades to
-  `prompt_intent: "unclassified"`, sends no prompt text on failure, and never
-  blocks the hook. With `classify local` the client classifies Claude Code
-  prompts itself through a headless `claude -p`, giving it the end of the agent's previous
-  message as context, and never calls this route.
 - **`/insights`**, an optional backend route for a consumer that computes
   repertoire or judgement-signal sections over the stored events.
 

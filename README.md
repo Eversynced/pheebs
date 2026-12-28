@@ -28,21 +28,18 @@ saving by running smaller models where they would do, whether tests run before a
 work goes through a review pass, whether AI output gets questioned or accepted wholesale, which
 skills, sub-agents, and MCP servers are actually in play. Pheebs captures that.
 
-It sends nothing anywhere until you point it at a backend you control, or opt in to classifying
-prompts through your own Claude Code. That opt-in sends each prompt and the end of the agent's
-previous message, which can contain code or file paths, to the model provider or gateway your
-Claude Code is configured to use (Anthropic by default). Only the label is stored.
+It sends no event anywhere until you point it at a backend you control. One thing does leave your
+machine out of the box: to classify prompts, each prompt and the end of the agent's previous
+message, which can contain code or file paths, go through your own `claude -p` to the model
+provider or gateway your Claude Code is configured to use (Anthropic by default). Only the label is
+stored, and `pheebs config set classify off` stops it.
 
-### Three setups
+### Two setups
 
-Local only (the default): the log, your settings and read state stay in `~/.pheebs/`, and nothing is
-sent. Local plus backend: a send queue and your token are also written, and events and token counts
-go to the backend, never prompt text. Backend with prompt classification: the same, and each
-prompt's text also goes to the backend's classifier, which returns one label; the text is not
-written. [`PRIVACY.md`](./PRIVACY.md#three-setups) lists the files and fields of each.
-
-Classifying prompts through your own Claude Code (`pheebs config set classify local`) is a
-separate opt-in that works in any of the three.
+Local only (the default): the log, your settings and read state stay in `~/.pheebs/`, and no event
+is sent. Local plus backend: a send queue and your token are also written, and events and token
+counts go to the backend, never prompt text.
+[`PRIVACY.md`](./PRIVACY.md#two-setups) lists the files and fields of each.
 
 ```mermaid
 flowchart LR
@@ -165,21 +162,19 @@ This part matters:
 
 - No source code or file contents
 - No file paths or directory structures
-- No prompt text, except through classification (see below), which in `classify local` also sends
-  the end of the agent's previous message, code and paths included
+- No stored prompt text: classification (see below) sends the prompt and the end of the agent's
+  previous message, code and paths included, to your own model provider, and keeps only a label
 - No command strings: `npm test` is read in-process and recorded as `tool_intent: "test_run"`
 - Developer identity is your token's id once the token is validated, otherwise a truncated hash of your git email
 
 Pheebs is about interaction patterns, not surveillance.
 [`PRIVACY.md`](./PRIVACY.md) documents every field against the source.
 
-**By default, no telemetry leaves your machine.** No backend endpoint comes with the client, so a
-fresh install writes JSONL to `~/.pheebs/logs/` and sends no event or prompt
-anywhere. Sending requires setting an endpoint (`pheebs config set base-url <url>`) and a token.
-Two opt-in exceptions are named in [`PRIVACY.md`](./PRIVACY.md): a once-a-day update check, and
-`classify local`, which sends each Claude Code prompt, and the end of the agent's previous message,
-through your own `claude -p` to the model provider or gateway your Claude Code is configured to use
-(Anthropic by default), and stores only the label.
+**By default, Pheebs sends no telemetry.** No backend endpoint comes with the client, so a
+fresh install writes JSONL to `~/.pheebs/logs/` and sends no event anywhere. Sending requires
+setting an endpoint (`pheebs config set base-url <url>`) and a token. Prompt classification runs
+by default through your own Claude Code, and an opt-in once-a-day update check is named in
+[`PRIVACY.md`](./PRIVACY.md).
 
 Read your own data at any time. It is plain text:
 
@@ -195,22 +190,16 @@ Get-Content -Tail 20 (Get-ChildItem ~/.pheebs/logs/*.jsonl | Sort-Object LastWri
 
 ### Prompt classification: the one exception
 
-On each prompt, Pheebs can send the prompt text to your backend's `/classify-prompt` route, which
-returns a single intent label such as `implement` or `debug`. This is the only feature that sends
-raw content off your machine, so it is worth stating plainly what gates it.
+On each prompt, Pheebs asks your own `claude -p` for a single intent label such as `task` or
+`repair`. This is the only feature that sends raw content off your machine. It is **on by default**
+and needs no backend or token.
 
-It requires **all** of: classification enabled (default on), a backend endpoint configured, a
-stored token, and that token's tenant carrying `prompt_collection` consent. No prompt text is sent
-unless every one holds. With classification off the event carries no `prompt_intent` field at all;
-with it on but something else missing, the event records `prompt_intent: "unclassified"`.
-
-Only the returned label is stored. The prompt text is never written to your log.
-
-`pheebs config set classify local` classifies Claude Code prompts on your machine instead, through a
-headless `claude -p` of your own, so no prompt reaches the Pheebs backend. The prompt and the end of
-the agent's previous message (up to 600 characters, which can contain code or file paths) go to
-the model provider or gateway your Claude Code is configured to use (Anthropic by default), and only
-the label is stored. See [`PRIVACY.md`](./PRIVACY.md#local-mode).
+The prompt and the end of the agent's previous message (up to 600 characters, which can contain
+code or file paths) go to the model provider or gateway your Claude Code is configured to use
+(Anthropic by default), one small model call per prompt on your own account. No Pheebs backend
+receives them. Only the label is stored. An opted-out token is never classified, and a machine
+without `claude` on its `PATH` records `prompt_intent: "unclassified"`. See
+[`PRIVACY.md`](./PRIVACY.md#prompt-classification-the-one-exception).
 
 Turn it off entirely:
 
@@ -218,10 +207,7 @@ Turn it off entirely:
 pheebs config set classify off
 ```
 
-With consent enabled the honest guarantee is not "prompt text never leaves the machine". It is
-"prompt text reaches the backend you configured, is classified into one word, and is not stored by
-Pheebs." What that backend does with it is a property of that backend. See
-[`PRIVACY.md`](./PRIVACY.md).
+With classification off the event carries no `prompt_intent` field at all.
 
 ## Insights
 
@@ -254,8 +240,8 @@ session is not credited to the work it reviewed.
 A section that cannot be produced says so in one line and gives the reason, rather than reporting a
 zero that reads like a measurement.
 
-The judgement signals that need prompt labels count only the labels the local classifier wrote, so
-turn it on with `pheebs config set classify local`. Model fit and its list-price comparison also
+The judgement signals that need prompt labels count only the labels the local classifier wrote,
+which it does unless you switched it off. Model fit and its list-price comparison also
 need token usage, which `pheebs insights` reads from the transcripts of finished sessions on your
 machine. The comparison states the date of the prices it used and leaves out a model it cannot
 price. Tier pricing never overstates a saving: a model priced by tier is counted at its cheapest
@@ -377,7 +363,7 @@ pheebs config list                 # show every setting and where it comes from
 pheebs config get <key>            # print one setting's value
 pheebs config set base-url <url>   # point at a different backend endpoint
 pheebs config set auto-update on   # opt in to the once-a-day background self-update
-pheebs config set classify off     # stop sending prompts to the intent classifier
+pheebs config set classify off     # stop classifying prompts
 pheebs config set token <token>    # store + validate your Pheebs API token
 pheebs config unset <key>          # reset a setting to its default (or clear the token)
 ```
@@ -386,7 +372,7 @@ pheebs config unset <key>          # reset a setting to its default (or clear th
 |---|---|---|
 | `base-url` | _(unset, local-only)_ | The backend endpoint. Unset means nothing is sent. |
 | `auto-update` | `off` | Once-a-day background self-update. Off by default: it installs in a detached, silent process, so it is opt-in. `pheebs doctor` reports when a newer version exists. |
-| `classify` | `on` | `on` sends prompts to the backend intent classifier; `local` classifies Claude Code prompts through your own `claude -p`, sending your configured model provider or gateway the prompt and the end of the agent's previous message and storing only the label; `off` disables it |
+| `classify` | `local` | `local` classifies Claude Code prompts through your own `claude -p`, sending your configured model provider or gateway the prompt and the end of the agent's previous message and storing only the label; `off` disables it. `on` is accepted and means `local` |
 | `token` | unset | Your Pheebs API token (identity + auth) |
 
 Two working-directory settings are still environment variables (not persisted config):
@@ -524,12 +510,11 @@ your machine, or for the manager's `--team` report.
 
 ### Does Pheebs send my code or prompts anywhere?
 
-No source code, file paths, or command strings from your sessions are ever stored. They are not
-sent either, with one opt-in exception: `classify local` sends your configured model provider or gateway the end of the agent's
-previous message, which can contain them. Prompt text is only sent
-for classification, and only when you have configured a backend with consent, or opted in to
-`classify local`. Even then only the one-word label is stored. See [Privacy](#privacy) and
-[`PRIVACY.md`](./PRIVACY.md).
+No source code, file paths, or command strings from your sessions are ever stored, and no Pheebs
+backend receives your prompts. Prompt classification, on by default, does send each prompt and the
+end of the agent's previous message, which can contain code or paths, to your configured model
+provider or gateway through your own `claude -p`. Only the one-word label is stored. See
+[Privacy](#privacy) and [`PRIVACY.md`](./PRIVACY.md).
 
 ### Which AI coding agents does Pheebs support?
 
