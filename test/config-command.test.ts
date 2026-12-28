@@ -139,8 +139,9 @@ describe("config set", () => {
     await runConfig(["set", "classify", "local"]);
     expect(logs.join("\n")).toContain("ANTHROPIC_API_KEY and apiKeyHelper");
     expect(logs.join("\n")).toContain(
-      "go through your own `claude -p` to whatever model provider or gateway",
+      "the end of the agent's previous message go through your own `claude -p` to whatever model provider or gateway",
     );
+    expect(logs.join("\n")).toContain("(on Anthropic, the account stored by `claude /login`)");
   });
 
   it("lists three credentials as a sentence", async () => {

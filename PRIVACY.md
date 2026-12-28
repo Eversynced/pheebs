@@ -20,7 +20,8 @@ Three facts up front, because they determine everything else:
    - **Local classification**: **off by default.** If you opt in with
      `pheebs config set classify local`, each Claude Code prompt, with the end of the agent's
      previous message, goes through your own `claude -p` to the model provider or gateway your
-     Claude Code is configured to use (Anthropic by default), with or without a backend. Only the label is stored. See [Local mode](#local-mode).
+     Claude Code is configured to use (Anthropic by default), with or without a backend. Only the
+     label is stored. See [Local mode](#local-mode).
 2. **One feature sends raw text off your machine, and only one:** prompt classification. It is
    gated on consent (or, in local mode, sent only through your own Claude Code), disableable, and
    described in full below. In local mode it also sends the end of the agent's previous message.
@@ -217,12 +218,13 @@ from the last 1 MB of the session's transcript
 Pheebs writes neither to disk; only the label is stored.
 
 An `ANTHROPIC_API_KEY` in the environment is removed from the child, because headless Claude
-Code would use it even where you declined it. So on the default provider both reach the account your session used unless
-the session itself authenticates some other way: an approved env key, or an `apiKeyHelper` in
-settings, which the child does not load; `pheebs config set classify local` warns when it finds
-either. Pheebs's backend never receives them, so the tenant's `prompt_collection` consent is not
-required. Your opt-out still is: an opted-out token
-gets `prompt_intent: "unclassified"` and nothing is run ([`src/classify-local.ts`](./src/classify-local.ts)).
+Code would use it even where you declined it. So on the default provider both reach the account
+your session used unless the session itself authenticates some other way: an approved env key, or
+an `apiKeyHelper` in settings, which the child does not load; `pheebs config set classify local`
+warns when it finds either. Pheebs's backend never receives them, so the tenant's
+`prompt_collection` consent is not required. Your opt-out still is: an opted-out token gets
+`prompt_intent: "unclassified"` and nothing is run
+([`src/classify-local.ts`](./src/classify-local.ts)).
 
 - **Claude Code only.** Nothing from any other agent is sent anywhere.
 - **No second transcript, no telemetry.** The child runs with `--no-session-persistence`, and

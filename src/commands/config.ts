@@ -160,7 +160,7 @@ async function runSet(key: string | undefined, value: string | undefined): Promi
       const [verb, pronoun] = otherAuth.length === 1 ? ["is", "it"] : ["are", "them"];
       const names = `${otherAuth.slice(0, -1).join(", ")}${otherAuth.length > 1 ? " and " : ""}${otherAuth.at(-1)}`;
       console.log(
-        `pheebs: ${names} ${verb} set, but local classification ignores ${pronoun}. Each prompt and the end of the agent's previous message go through your own \`claude -p\` to whatever model provider or gateway your Claude Code is configured to use, which may not be the account your sessions use.`,
+        `pheebs: ${names} ${verb} set, but local classification ignores ${pronoun}. Each prompt and the end of the agent's previous message go through your own \`claude -p\` to whatever model provider or gateway your Claude Code is configured to use (on Anthropic, the account stored by \`claude /login\`), which may not be the account your sessions use.`,
       );
     }
     if (revoked) {
