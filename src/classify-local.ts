@@ -1,6 +1,8 @@
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { stripBom } from "./bom.js";
 import {
   CODEBOOK,
   CODEBOOK_VERSION,
@@ -168,15 +170,35 @@ export async function canRunClaude(): Promise<boolean> {
   return (await runClaude(["--version"], { cwd: tmpdir() }))?.code === 0;
 }
 
+// Settings that hand a session its credentials by running a command, which the child never does.
+const HELPER_KEYS = ["apiKeyHelper", "awsCredentialExport", "awsAuthRefresh", "gcpAuthRefresh"];
+
+interface AuthSettings {
+  [key: string]: unknown;
+  env?: Record<string, unknown>;
+}
+
+function readAuthSettings(path: () => string): AuthSettings {
+  try {
+    return JSON.parse(stripBom(readFileSync(path(), "utf-8"))) ?? {};
+  } catch {
+    return {};
+  }
+}
+
 // The credentials a session may authenticate with that the child never uses, by name only: a
 // developer whose sessions run on a company key would otherwise have work prompts classified on
 // a personal `/login` without knowing. The settings `env` counts because the session exports it.
+// Runs on the prompt hook, so it only reads three small files and never throws.
 export function alternateAuthSources(): string[] {
-  let settings: { apiKeyHelper?: unknown; env?: Record<string, unknown> } = {};
-  try {
-    settings = JSON.parse(readFileSync(resolveSettingsPath(false).path, "utf-8")) ?? {};
-  } catch {}
-  const found = AUTH_KEYS.filter((key) => process.env[key] || settings.env?.[key]);
-  if (settings.apiKeyHelper) found.push("apiKeyHelper");
-  return found;
+  const projectDir = () => join(process.env.CLAUDE_PROJECT_DIR || process.cwd(), ".claude");
+  const settings = [
+    () => resolveSettingsPath(false).path,
+    () => join(projectDir(), "settings.json"),
+    () => join(projectDir(), "settings.local.json"),
+  ].map(readAuthSettings);
+  const found = AUTH_KEYS.filter(
+    (key) => process.env[key] || settings.some((file) => file.env?.[key]),
+  );
+  return [...found, ...HELPER_KEYS.filter((key) => settings.some((file) => file[key]))];
 }

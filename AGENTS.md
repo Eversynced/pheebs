@@ -46,8 +46,9 @@ change.
    Pheebs backend receives either. It needs no backend or token, but honors the
    developer's opt-out. The account is the session's own unless the session
    authenticates some other way (an env key or an `apiKeyHelper`, which the child
-   does not use), and `config set classify local` warns when it finds one. It runs
-   on Claude Code prompts only.
+   does not use). Where one is set, classification that is only on by default runs
+   nothing; only `config set classify local` sends then, and it warns. It runs on
+   Claude Code prompts only.
 
    Paths the client wrote to itself are not session content and are covered
    separately: `~/.pheebs/installs.json` records the agent config files `init`

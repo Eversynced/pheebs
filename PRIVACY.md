@@ -10,6 +10,9 @@ Three facts up front, because they determine everything else:
    Each Claude Code prompt, with the end of the agent's previous message, goes through your own
    `claude -p` to the model provider or gateway your Claude Code is configured to use (Anthropic by
    default), and only a one-word label is stored. Turn it off with `pheebs config set classify off`.
+   The exception: where your session may authenticate with an API key, auth token or
+   `apiKeyHelper` that the classifier does not use, nothing is sent unless you choose local
+   classification yourself.
    See [Prompt classification](#prompt-classification-the-one-exception).
 
    No backend endpoint ships with the client (`DEFAULT_BASE_URL` is the empty string in
@@ -184,12 +187,19 @@ Pheebs writes neither to disk. What is stored is the label: `prompt_intent`, plu
 `requests_verification`, `classifier_version` and `task_scope` (how large the classifier judged the
 task, never which model should do it).
 
-An `ANTHROPIC_API_KEY` in the environment is removed from the child, because headless Claude
-Code would use it even where you declined it. So on the default provider both reach the account
-your session used unless the session itself authenticates some other way: an approved env key, or
-an `apiKeyHelper` in settings, which the child does not load; `pheebs config set classify local`
-warns when it finds either. An opted-out token gets `prompt_intent: "unclassified"` and nothing is
-run ([`src/classify-local.ts`](./src/classify-local.ts)).
+An `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` in the environment is removed from the child,
+because headless Claude Code would use it even where you declined it, and the child does not load
+an `apiKeyHelper`. So the child may reach a different account than your session, such as a
+personal `/login` beside a company key. While classification is only on by default, Pheebs looks
+for those three and for the AWS and GCP credential commands, in the environment and in your user,
+project and local settings files, and if it finds one it
+records `prompt_intent: "unclassified"` and runs nothing. `pheebs config set classify local` is
+your choice to classify anyway, on the account stored by `/login`. `pheebs doctor` and
+`pheebs update` print the state and that warning, reading the project settings of the directory
+you run them in, and `pheebs init` prints the warning. A helper passed only through
+`claude --settings` is in none of those files and is not seen. An opted-out token gets
+`prompt_intent: "unclassified"` and nothing is run
+([`src/classify-local.ts`](./src/classify-local.ts)).
 
 - **Claude Code only.** Nothing from any other agent is sent anywhere.
 - **Without `claude` on your `PATH`,** or when the run fails or passes its deadline, the event

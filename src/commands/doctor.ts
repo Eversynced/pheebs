@@ -256,6 +256,13 @@ function checkBackend(): boolean {
   return true;
 }
 
+async function reportClassification(): Promise<void> {
+  const { classificationStatus } = await import("../classify-status.js");
+  const { state, warning } = classificationStatus();
+  log.info(state);
+  if (warning) log.warn(warning);
+}
+
 function ago(ms: number): string {
   const minutes = Math.floor(ms / 60_000);
   if (minutes < 1) return "under a minute";
@@ -343,6 +350,7 @@ export async function runDoctor(options?: { scope?: DoctorScope }): Promise<void
 
   reportIdentity();
   const backendOk = checkBackend();
+  await reportClassification();
   checkVersion();
   reportStatus();
 

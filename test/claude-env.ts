@@ -5,6 +5,12 @@ import { delimiter, join } from "node:path";
 // that expects the default ~/.claude path would follow it. Tests that want it set it themselves.
 delete process.env.CLAUDE_CONFIG_DIR;
 
+// A credential the classifier's child ignores turns default classification off, and a session
+// running these tests may carry one, or name a project whose settings do.
+delete process.env.ANTHROPIC_API_KEY;
+delete process.env.ANTHROPIC_AUTH_TOKEN;
+delete process.env.CLAUDE_PROJECT_DIR;
+
 // Classification is on by default, so a test that submits a prompt would otherwise run the
 // developer's own `claude`, on their account. The stub cannot shadow a `claude.exe`, so folders
 // holding one are dropped.

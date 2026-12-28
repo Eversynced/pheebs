@@ -13,8 +13,10 @@ vi.mock("node:fs", () => ({
 }));
 
 const classifyLocallyMock = vi.fn();
+const alternateAuthSourcesMock = vi.fn();
 vi.mock("../src/classify-local.js", () => ({
   classifyLocally: (...a: unknown[]) => classifyLocallyMock(...a),
+  alternateAuthSources: () => alternateAuthSourcesMock(),
 }));
 
 const { classifyPrompt } = await import("../src/classify.js");
@@ -38,6 +40,8 @@ beforeEach(() => {
     throw new Error("ENOENT");
   });
   vi.stubGlobal("fetch", vi.fn());
+  alternateAuthSourcesMock.mockReset();
+  alternateAuthSourcesMock.mockReturnValue([]);
   classifyLocallyMock.mockReset();
   classifyLocallyMock.mockResolvedValue({
     label: "repair",
@@ -87,6 +91,27 @@ describe("classifyPrompt: local", () => {
     });
     expect(classifyLocallyMock).toHaveBeenCalledWith("the build is broken", undefined);
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["no stored setting", {}],
+    ["the old remote `on`", { classify: true }],
+    ["an older client's `on` after local", { classify: true, classifyLocally: true }],
+  ])("runs nothing under %s when a session credential is ignored", async (_name, stored) => {
+    cfg = stored;
+    alternateAuthSourcesMock.mockReturnValue(["ANTHROPIC_API_KEY"]);
+    expect(await classifyPrompt("the build is broken", "claude_code")).toEqual({
+      prompt_intent: "unclassified",
+    });
+    expect(classifyLocallyMock).not.toHaveBeenCalled();
+  });
+
+  it("classifies despite an ignored credential when local was chosen", async () => {
+    cfg = { classify: false, classifyLocally: true };
+    alternateAuthSourcesMock.mockReturnValue(["apiKeyHelper"]);
+    expect(await classifyPrompt("the build is broken", "claude_code")).toMatchObject({
+      prompt_intent: "repair",
+    });
   });
 
   it("makes no request for classification with a backend and a token configured", async () => {

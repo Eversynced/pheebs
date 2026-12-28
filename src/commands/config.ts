@@ -35,13 +35,6 @@ Keys:
                        ("on" means local)
   token                Your Pheebs API token (validated on set)`;
 
-export function otherAuthWarning(found: string[]): string | undefined {
-  if (found.length === 0) return undefined;
-  const [verb, pronoun] = found.length === 1 ? ["is", "it"] : ["are", "them"];
-  const names = `${found.slice(0, -1).join(", ")}${found.length > 1 ? " and " : ""}${found.at(-1)}`;
-  return `pheebs: ${names} ${verb} set, but local classification ignores ${pronoun}. Each prompt and the end of the agent's previous message go through your own \`claude -p\` to whatever model provider or gateway your Claude Code is configured to use (on Anthropic, the account stored by \`claude /login\`), which may not be the account your sessions use.`;
-}
-
 export async function runConfig(args: string[]): Promise<void> {
   switch (args[0]) {
     case "list":
@@ -163,7 +156,8 @@ async function runSet(key: string | undefined, value: string | undefined): Promi
     if (!claudeRuns) {
       console.log("pheebs: could not run `claude` here, so prompts will record unclassified.");
     }
-    const warning = otherAuthWarning(alternateAuthSources());
+    const { otherAuthWarning } = await import("../classify-status.js");
+    const warning = otherAuthWarning(alternateAuthSources(), true);
     if (warning) console.log(warning);
     if (revoked) {
       console.log(

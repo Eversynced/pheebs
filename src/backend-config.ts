@@ -20,7 +20,8 @@ export interface BackendConfig {
   classify?: boolean;
   // Local is stored as this beside `classify: false`, never as a value of `classify`: an older
   // client reads anything but `false` there as send-to-backend, so a downgrade would start sending
-  // prompts off the machine.
+  // prompts off the machine. The pair is also the only record that the developer chose local:
+  // nothing but `config set classify` writes it, so anything else that reads local is the default.
   classifyLocally?: boolean;
 }
 
@@ -72,6 +73,12 @@ export function classifyMode(): ClassifyMode {
   // Present but unreadable, as in a read that lands mid-write, could be hiding an `off`.
   if (!cfg && existsSync(CONFIG_PATH)) return "off";
   return cfg?.classify === false && cfg.classifyLocally !== true ? "off" : "local";
+}
+
+/** Whether the developer asked for local, as opposed to getting it by default. */
+export function localChosen(): boolean {
+  const cfg = readConfig();
+  return cfg?.classify === false && cfg.classifyLocally === true;
 }
 
 /** The fields `classifyMode` reads a mode back from, so the pairing is written in one place. */

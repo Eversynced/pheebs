@@ -32,7 +32,9 @@ It sends no event anywhere until you point it at a backend you control. One thin
 machine out of the box: to classify prompts, each prompt and the end of the agent's previous
 message, which can contain code or file paths, go through your own `claude -p` to the model
 provider or gateway your Claude Code is configured to use (Anthropic by default). Only the label is
-stored, and `pheebs config set classify off` stops it.
+stored, and `pheebs config set classify off` stops it. If your session may use an API key, auth
+token or `apiKeyHelper` that the classifier would not, nothing is sent until you choose
+`pheebs config set classify local`.
 
 ### Two setups
 
@@ -197,7 +199,10 @@ and needs no backend or token.
 The prompt and the end of the agent's previous message (up to 600 characters, which can contain
 code or file paths) go to the model provider or gateway your Claude Code is configured to use
 (Anthropic by default), one small model call per prompt on your own account. No Pheebs backend
-receives them. Only the label is stored. An opted-out token is never classified, and a machine
+receives them. Only the label is stored. By default nothing is classified when an API key, auth
+token or `apiKeyHelper` is set that the classifier would not use, because the text could reach
+another account; `pheebs config set classify local` chooses to classify anyway, and
+`pheebs doctor` shows which applies. An opted-out token is never classified, and a machine
 without `claude` on its `PATH` records `prompt_intent: "unclassified"`. See
 [`PRIVACY.md`](./PRIVACY.md#prompt-classification-the-one-exception).
 
@@ -372,7 +377,7 @@ pheebs config unset <key>          # reset a setting to its default (or clear th
 |---|---|---|
 | `base-url` | _(unset, local-only)_ | The backend endpoint. Unset means no event is sent; see `classify`. |
 | `auto-update` | `off` | Once-a-day background self-update. Off by default: it installs in a detached, silent process, so it is opt-in. `pheebs doctor` reports when a newer version exists. |
-| `classify` | `local` | `local` classifies Claude Code prompts through your own `claude -p`, sending your configured model provider or gateway the prompt and the end of the agent's previous message and storing only the label; `off` disables it. `on` is accepted and means `local` |
+| `classify` | `local` | `local` classifies Claude Code prompts through your own `claude -p`, sending your configured model provider or gateway the prompt and the end of the agent's previous message and storing only the label; `off` disables it. `on` is accepted and means `local`. Left unset it is `local`, held back while a key or helper the classifier ignores is set |
 | `token` | unset | Your Pheebs API token (identity + auth) |
 
 Two working-directory settings are still environment variables (not persisted config):

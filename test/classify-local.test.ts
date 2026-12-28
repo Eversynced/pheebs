@@ -288,3 +288,40 @@ describe("alternateAuthSources", () => {
     expect(alternateAuthSources()).toEqual(["apiKeyHelper"]);
   });
 });
+
+describe("alternateAuthSources in the project", () => {
+  let configDir: string;
+  let projectDir: string;
+
+  beforeEach(() => {
+    configDir = mkdtempSync(join(tmpdir(), "pheebs-claude-config-"));
+    projectDir = mkdtempSync(join(tmpdir(), "pheebs-project-"));
+    mkdirSync(join(projectDir, ".claude"));
+    vi.stubEnv("CLAUDE_CONFIG_DIR", configDir);
+    vi.stubEnv("CLAUDE_PROJECT_DIR", projectDir);
+  });
+
+  afterEach(() => {
+    rmSync(configDir, { recursive: true, force: true });
+    rmSync(projectDir, { recursive: true, force: true });
+  });
+
+  // Editors on Windows save these with a byte-order mark, which `JSON.parse` rejects.
+  it("reads a settings file saved with a byte-order mark", () => {
+    writeFileSync(
+      join(configDir, "settings.json"),
+      `\uFEFF${JSON.stringify({ apiKeyHelper: "x" })}`,
+    );
+    expect(alternateAuthSources()).toEqual(["apiKeyHelper"]);
+  });
+
+  it.each(["awsCredentialExport", "awsAuthRefresh", "gcpAuthRefresh"])("finds %s", (key) => {
+    writeFileSync(join(configDir, "settings.json"), JSON.stringify({ [key]: "x" }));
+    expect(alternateAuthSources()).toEqual([key]);
+  });
+
+  it.each(["settings.json", "settings.local.json"])("finds a helper set in %s", (file) => {
+    writeFileSync(join(projectDir, ".claude", file), JSON.stringify({ apiKeyHelper: "x" }));
+    expect(alternateAuthSources()).toEqual(["apiKeyHelper"]);
+  });
+});

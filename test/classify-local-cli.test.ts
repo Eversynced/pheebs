@@ -61,7 +61,7 @@ describe.skipIf(process.platform === "win32")("classify local through the built 
     prompt: string,
     extraEnv: NodeJS.ProcessEnv = {},
     payload: Record<string, unknown> = {},
-    config: object = {},
+    config: object = { classify: false, classifyLocally: true },
   ) {
     rmSync(calls, { force: true });
     rmSync(`${calls}.stdin`, { force: true });
@@ -117,9 +117,16 @@ describe.skipIf(process.platform === "win32")("classify local through the built 
     expect(JSON.stringify(row)).not.toContain("login page");
   });
 
+  it("runs no claude by default when a session key would be ignored", () => {
+    const { row, recorded } = run(["hook", "prompt_submitted"], PROMPT, {}, {}, {});
+    expect(row.prompt_intent).toBe("unclassified");
+    expect(recorded).toEqual([]);
+  });
+
   it("stays on when an older client stored `on`, and off when switched off", () => {
     const argv = ["hook", "prompt_submitted"];
-    expect(run(argv, PROMPT, {}, {}, { classify: true }).row.prompt_intent).toBe("repair");
+    const noKey = { ANTHROPIC_API_KEY: "" };
+    expect(run(argv, PROMPT, noKey, {}, { classify: true }).row.prompt_intent).toBe("repair");
     const off = run(argv, PROMPT, {}, {}, { classify: false });
     expect(off.row).not.toHaveProperty("prompt_intent");
     expect(off.recorded).toEqual([]);

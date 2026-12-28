@@ -1,4 +1,4 @@
-import { classifyMode } from "./backend-config.js";
+import { classifyMode, localChosen } from "./backend-config.js";
 import type { ClassifyResult } from "./classify-local.js";
 import { AI_TOOLS, type AiTool } from "./hooks/types.js";
 import { optOutStatus } from "./token.js";
@@ -17,8 +17,9 @@ export interface ClassifyAttributes {
 /**
  * Classify a prompt's intent, returning attributes to attach to the event, or undefined only
  * when classification is switched off (`pheebs config set classify off`) or there is no prompt.
- * Every other path (opted out, no `claude`, timeout, failed run) resolves to `unclassified` so a
- * prompt event always carries an intent, and the developer is never blocked.
+ * Every other path (opted out, a default that would use another account, no `claude`, timeout,
+ * failed run) resolves to `unclassified` so a prompt event always carries an intent, and the
+ * developer is never blocked.
  *
  * The prompt goes only to the developer's own Claude Code login, and with it the end of the
  * agent's previous message, read from `transcriptPath`.
@@ -54,6 +55,9 @@ async function classifyOnMachine(
   // opted out.
   if (optOut === "opted_out" || optOut === "unknown") return undefined;
   // Imported here so hooks that never classify never load the spawn path and the codebook.
-  const { classifyLocally } = await import("./classify-local.js");
+  const { alternateAuthSources, classifyLocally } = await import("./classify-local.js");
+  // The child drops these credentials, so the prompt could reach an account the session does not
+  // use. Only a developer who chose local has accepted that.
+  if (!localChosen() && alternateAuthSources().length > 0) return undefined;
   return classifyLocally(prompt, transcriptPath);
 }
