@@ -1,25 +1,23 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
 import { EVENTS } from "../src/hooks/types.js";
 
 const spec = readFileSync(join(import.meta.dirname, "..", "openapi.yaml"), "utf-8");
 
-// The repo carries no YAML parser, so the envelope's `event` enum is read as the list of items
-// under its `enum:` key. A self-hoster validating against this list rejects whatever is missing.
 function envelopeEventEnum(): string[] {
-  const block = spec.match(/\n {8}event:\n {10}type: string\n {10}enum:\n((?: {12}- \S+\n)+)/);
-  if (!block) throw new Error("EventEnvelope.event enum not found");
-  return block[1]
-    .trim()
-    .split("\n")
-    .map((line) => line.trim().slice(2));
+  return parse(spec).components.schemas.EventEnvelope.properties.event.enum;
 }
 
 describe("openapi.yaml", () => {
   // Events only Cursor and Codex produced. The client no longer sends them, but a backend may still
   // hold or receive them, so the schema keeps them marked deprecated.
   const DEPRECATED_EVENTS = ["tool_invoked", "compaction_completed", "permission_requested"];
+
+  it("parses as YAML", () => {
+    expect(parse(spec).openapi).toBe("3.1.0");
+  });
 
   it("lists every event the client emits, and the deprecated ones, and nothing else", () => {
     expect(envelopeEventEnum().sort()).toEqual(

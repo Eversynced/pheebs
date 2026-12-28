@@ -125,7 +125,7 @@ paths:
         "404":
           description: Not served. The client falls back to `/ingest`.
         "405":
-          description: Any method but `POST`, carrying `Allow: POST`. Treated like 404.
+          description: "Any method but `POST`, carrying `Allow: POST`. Treated like 404."
         "413":
           description: |
             The batch is too large. The client halves its batch size and retries; a single
