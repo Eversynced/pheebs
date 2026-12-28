@@ -11,7 +11,14 @@ import {
   select,
   text,
 } from "@clack/prompts";
-import { baseUrl, ensureConfig, isHttpUrl, readConfig, writeConfig } from "../backend-config.js";
+import {
+  baseUrl,
+  classifyMode,
+  ensureConfig,
+  isHttpUrl,
+  readConfig,
+  writeConfig,
+} from "../backend-config.js";
 import { stripBom } from "../bom.js";
 import {
   AI_TOOLS,
@@ -102,6 +109,10 @@ export function hasUserLevelInstall(): boolean {
   );
 }
 
+// Classification is on without being asked for, so an install says where prompts go.
+const CLASSIFY_NOTICE =
+  "pheebs: each prompt, with the end of the agent's previous message, is classified by your own `claude -p`; only the label is stored. Turn it off with `pheebs config set classify off`.";
+
 export async function runInit(options?: { project?: boolean }): Promise<void> {
   // Materialize config.json so settings are visible and hand-editable after a non-interactive init.
   ensureConfig();
@@ -121,6 +132,7 @@ export async function runInit(options?: { project?: boolean }): Promise<void> {
   console.log(
     `pheebs: wrote ${result.definitionCount} hook entries across ${result.hookTypeCount} hook types to ${result.settingsPath} (${result.level})`,
   );
+  if (classifyMode() === "local") console.log(CLASSIFY_NOTICE);
 
   const { runArtifactScan } = await import("../scanner.js");
   runArtifactScan(AI_TOOLS.CLAUDE_CODE);
@@ -193,6 +205,8 @@ export async function runInitInteractive(): Promise<void> {
   log.success(
     `${TOOL_LABELS[AI_TOOLS.CLAUDE_CODE]}: ${result.definitionCount} hooks across ${result.hookTypeCount} types → ${result.settingsPath} (${result.level})`,
   );
+
+  if (classifyMode() === "local") log.info(CLASSIFY_NOTICE);
 
   outro("Done ✓");
 }

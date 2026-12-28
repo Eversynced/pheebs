@@ -4,7 +4,7 @@ Two things live here: a backend you can run, and rows a client actually produced
 
 ## `backend-node/` — a Pheebs backend in one file
 
-Implements all three required routes from [`../openapi.yaml`](../openapi.yaml) with no
+Implements both required routes from [`../openapi.yaml`](../openapi.yaml) with no
 dependencies, so you can point a real client at it and watch events land. The optional
 `GET /insights` reports every section as `enabled: false` with a reason, which is what a backend
 that computes none of them should say:
@@ -17,20 +17,13 @@ pheebs config set token pheebs_local
 
 Then use your agent normally. Events appear in the server's stdout and in `pheebs-events.jsonl`.
 
-Two tokens are wired in, and the difference between them is the point:
-
-| Token | `prompt_collection` | `/classify-prompt` behavior |
-|---|---|---|
-| `pheebs_local` | `false` | Refuses with `allowed: false`; the client records `unclassified` |
-| `pheebs_local_consented` | `true` | Classifies and returns a label |
-
-Switch between them to watch the consent gate work end to end.
+Two tokens are wired in, `pheebs_local` and `pheebs_local_2`, so you can watch two developers'
+events stay apart.
 
 **It is a teaching implementation.** Tokens are a hardcoded map, storage is a file, and there is
 no authentication worth the name. Do not deploy it. What it does demonstrate correctly is the
 handful of behaviors that are easy to get backwards — identity stamped from the token rather than
-trusted from the client, an unknown token answered as a verdict rather than a 5xx, and consent
-enforced server-side rather than assumed. [`../docs/backend-contract.md`](../docs/backend-contract.md)
+trusted from the client, and an unknown token answered as a verdict rather than a 5xx. [`../docs/backend-contract.md`](../docs/backend-contract.md)
 explains why each of those matters.
 
 Point the client back at nothing when you are done:
@@ -61,8 +54,8 @@ git add -A && git commit -m secret message
 and what they recorded was `tool_intent: "test_run"`, and `tool_intent: "vcs"` with
 `vcs_action: "commit"`. Neither command string appears anywhere in the file. The prompt was
 `add retry logic to the client`, and the row carries `prompt_length` plus
-`prompt_intent: "unclassified"` — the degraded sentinel, because this session ran without
-`prompt_collection` consent, not an example of a real label.
+`prompt_intent: "unclassified"`, the degraded sentinel, because no classifier answered in
+this session, not an example of a real label.
 
 Use these rows as fixtures when building a backend: they are the real field shape, including
 `permission_mode` and `effort`, which ride on every Claude Code hook event. (The `artifact_found`

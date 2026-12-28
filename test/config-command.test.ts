@@ -92,20 +92,26 @@ describe("config set", () => {
     expect(written()).toMatchObject({ baseUrl: "https://cfg.test", classify: false });
   });
 
-  it("sets classify to local", async () => {
-    await runConfig(["set", "classify", "local"]);
-    // `classify: false` is what a client from before local mode reads, so it sends nothing.
+  it.each(["local", "on", "true"])("stores local for `set classify %s`", async (value) => {
+    await runConfig(["set", "classify", value]);
+    // `classify: false` is what an older client reads, so it sends nothing.
     expect(written()).toMatchObject({
       baseUrl: "https://cfg.test",
       classify: false,
       classifyLocally: true,
     });
+    expect(logs).toContain("pheebs: classify set to local");
   });
 
-  it("leaves local mode when classify is set on or off", async () => {
+  it("leaves local mode when classify is set off", async () => {
     config = { classify: false, classifyLocally: true };
-    await runConfig(["set", "classify", "on"]);
-    expect(written()).toEqual({ classify: true });
+    await runConfig(["set", "classify", "off"]);
+    expect(written()).toEqual({ classify: false });
+  });
+
+  it("rejects an unknown classify value", async () => {
+    await expect(runConfig(["set", "classify", "remote"])).rejects.toThrow("exit:1");
+    expect(writeFileSyncMock).not.toHaveBeenCalled();
   });
 
   it("forces a narrowing revalidation, never setToken, when switching to local", async () => {
@@ -232,6 +238,17 @@ describe("config unset", () => {
 });
 
 describe("config get / list", () => {
+  it.each([
+    ["nothing stored", {}],
+    ["the old remote `on`", { classify: true }],
+  ])("shows classify as local with %s", async (_name, stored) => {
+    config = stored;
+    await runConfig(["list"]);
+    await runConfig(["get", "classify"]);
+    expect(logs.join("\n")).toMatch(/classify\s+local/);
+    expect(logs).toContain("local");
+  });
+
   it("prints the resolved base-url", async () => {
     await runConfig(["get", "base-url"]);
     expect(logs).toContain("https://cfg.test");

@@ -13,7 +13,14 @@ import { claudeConfigDir, resolveSettingsPath } from "./commands/path.js";
 import { RECURSION_GUARD_ENV } from "./hooks/types.js";
 import { PHEEBS_OTEL_KEYS } from "./otel.js";
 import { previousAssistantText } from "./transcript-context.js";
-import type { ClassifyResult } from "./transport.js";
+
+/** One classification verdict. */
+export interface ClassifyResult {
+  label: string;
+  requests_verification?: boolean;
+  classifier_version: string;
+  task_scope?: string;
+}
 
 const LOCAL_CLASSIFY_TIMEOUT_MS = 8000;
 
@@ -71,8 +78,7 @@ function childEnv(): NodeJS.ProcessEnv {
   return env;
 }
 
-// Checked against the enums, unlike a backend label, which is copied through: this client owns
-// the codebook, so a value outside it is a failed run here, not a table the client does not know.
+// Checked against the enums: this client owns the codebook, so a value outside it is a failed run.
 function parse(stdout: string): ClassifyResult | undefined {
   try {
     const parsed = JSON.parse(stdout);

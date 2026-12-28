@@ -1,4 +1,4 @@
-// A complete Pheebs backend in one file, with no dependencies. It implements the three required
+// A complete Pheebs backend in one file, with no dependencies. It implements the two required
 // routes in ../../openapi.yaml so you can point a real client at something and watch events land,
 // plus two optional ones: /ingest/batch, which the client's background sender uses, and
 // /insights, whose sections all answer `enabled: false` because computing them needs data this
@@ -29,19 +29,8 @@ const EVENTS_FILE = process.env.EVENTS_FILE ?? join(tmpdir(), "pheebs-events.jso
 // `Authorization: Bearer constructor` would authenticate — the single most copyable mistake in
 // a file like this.
 const TOKENS = new Map([
-  [
-    "pheebs_local",
-    { id: "dev-local-1", developer: "local-dev", tenant: "local", prompt_collection: false },
-  ],
-  [
-    "pheebs_local_consented",
-    {
-      id: "dev-local-2",
-      developer: "local-dev-consented",
-      tenant: "local",
-      prompt_collection: true,
-    },
-  ],
+  ["pheebs_local", { id: "dev-local-1", developer: "local-dev", tenant: "local" }],
+  ["pheebs_local_2", { id: "dev-local-2", developer: "local-dev-2", tenant: "local" }],
 ]);
 
 const REQUIRED_ENVELOPE_FIELDS = [
@@ -223,47 +212,8 @@ function validateToken(_req, res, body) {
     // Note the client does not read `allowed` on this route; omitting `id` is what rejects.
     return json(res, 200, { allowed: false, reason: "unknown" });
   }
-  console.log(`validate ${safe(identity.developer)} consent=${identity.prompt_collection}`);
+  console.log(`validate ${safe(identity.developer)}`);
   return json(res, 200, { allowed: true, ...identity });
-}
-
-function classifyPrompt(req, res, body) {
-  const identity = identityFor(bearer(req));
-  if (!identity) return json(res, 401, { error: "unknown token" });
-
-  // Consent is enforced again here. The client checks it too, but a client-side check is a
-  // convenience, not a control — and the client's copy is cached, so this is the gate that can
-  // actually revoke.
-  if (!identity.prompt_collection) {
-    console.log("classify refused — tenant has not consented to prompt collection");
-    return json(res, 200, { allowed: false, reason: "no_consent" });
-  }
-
-  if (typeof body.prompt !== "string") {
-    return json(res, 422, { error: "prompt must be a string" });
-  }
-
-  const label = fakeClassify(body.prompt);
-  // The prompt is deliberately not logged or stored anywhere. A real backend puts a model call
-  // here and holds that credential itself — the client ships none.
-  console.log(`classify → ${safe(label)}`);
-
-  return json(res, 200, {
-    allowed: true,
-    result: { label, requests_verification: /\b(test|verify)\b/i.test(body.prompt) },
-  });
-}
-
-// Stands in for a model call. Keyword matching is not a classifier; it exists so the route
-// returns a correctly shaped answer without needing an API key to try this out.
-function fakeClassify(prompt) {
-  const p = prompt.toLowerCase();
-  if (/\b(fix|bug|error|broken|failing)\b/.test(p)) return "debug";
-  if (/\b(explain|what|why|how does|understand)\b/.test(p)) return "understand";
-  if (/\b(refactor|clean|rename|tidy)\b/.test(p)) return "refactor";
-  if (/\b(test|spec|coverage)\b/.test(p)) return "test";
-  if (/\b(plan|design|approach)\b/.test(p)) return "plan";
-  return "implement";
 }
 
 // The optional route, and the shape worth copying even though this server computes nothing:
@@ -350,7 +300,6 @@ async function handle(req, res) {
   if (url.pathname === "/ingest") return ingest(req, res, body);
   if (url.pathname === "/ingest/batch") return ingestBatch(req, res, body);
   if (url.pathname === "/validate-token") return validateToken(req, res, body);
-  if (url.pathname === "/classify-prompt") return classifyPrompt(req, res, body);
 
   return json(res, 404, { error: "no such route" });
 }

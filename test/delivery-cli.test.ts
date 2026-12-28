@@ -187,18 +187,15 @@ describe("hook delivery", () => {
     expect(ms).toBeLessThan(3000);
   });
 
-  // A timed-out classify request is answered for, but its pending connect would hold the process
+  // A timed-out token check is answered for, but its pending connect would hold the process
   // until the platform's own ~10s timeout.
-  it("exits promptly when a prompt's classify request times out", () => {
+  it("exits promptly when a session start's token check times out", () => {
     configure("http://10.255.255.1");
     writeFileSync(
       join(home, ".pheebs", ".token"),
-      JSON.stringify({ token: "pheebs_local", id: "dev-local-1", prompt_collection: true }),
+      JSON.stringify({ token: "pheebs_local", id: "dev-local-1" }),
     );
-    const { status, ms } = runHook(["hook", "prompt_submitted"], {
-      session_id: "s1",
-      prompt: "hi",
-    });
+    const { status, ms } = runHook(["hook", "session_started"], { session_id: "s1" });
     expect(status).toBe(0);
     expect(ms).toBeLessThan(6000);
   });

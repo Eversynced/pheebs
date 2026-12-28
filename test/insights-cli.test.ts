@@ -147,12 +147,12 @@ describe("pheebs insights — against the example backend", () => {
 });
 
 describe("session start revalidation, against the example backend", () => {
-  it("resolves the id of a token stored offline, and does not widen consent", () => {
-    // What `config set token` leaves behind when the backend was unreachable: no id, no consent.
+  it("resolves the id of a token stored offline", () => {
+    // What `config set token` leaves behind when the backend was unreachable: no id.
     const offlineHome = writePheebsHome(`http://127.0.0.1:${port}`);
     writeFileSync(
       join(offlineHome, ".pheebs", ".token"),
-      JSON.stringify({ token: "pheebs_local_consented" }),
+      JSON.stringify({ token: "pheebs_local_2" }),
     );
     // The example backend is the sink here, so the debug sink is off.
     const opts = { home: offlineHome, extraEnv: { PHEEBS_DEBUG: "" } };
@@ -175,7 +175,6 @@ describe("session start revalidation, against the example backend", () => {
 
       const stored = JSON.parse(readFileSync(join(offlineHome, ".pheebs", ".token"), "utf-8"));
       expect(stored.id).toBe("dev-local-2");
-      expect(stored.prompt_collection).toBe(false);
     } finally {
       rmSync(offlineHome, { recursive: true, force: true });
     }

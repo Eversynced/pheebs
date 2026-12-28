@@ -68,7 +68,7 @@ if (REMOVED_HOOK_COMMANDS.includes(args[0])) {
 } else if (args[0] === "hook" && args[1]) {
   const { handleHookEvent } = await import("./hooks/handler.js");
   await handleHookEvent(AI_TOOLS.CLAUDE_CODE, args[1], args.slice(2));
-  // A classify request that timed out has already been answered for, but its pending connect
+  // A token check that timed out has already been answered for, but its pending connect
   // would hold the event loop, and so the agent, open.
   // Output written to a pipe is asynchronous on macOS, so it is flushed before the exit.
   await new Promise<void>((resolve) => process.stderr.write("", () => resolve()));

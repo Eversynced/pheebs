@@ -15,8 +15,6 @@ export interface StoredToken {
   id?: string;
   developer?: string;
   tenant?: string;
-  /** Tenant consent gate for prompt collection, cached so it can be honored offline. */
-  prompt_collection?: boolean;
   opt_out?: boolean;
   /** Which report the token can draw, cached to decide whether to offer `insights --team`. */
   role?: TokenRole;
@@ -34,8 +32,6 @@ export interface ValidateResult {
   allowed: boolean;
   /** True when the developer has opted out of classification (base telemetry still flows). */
   opt_out?: boolean;
-  /** True when the token's tenant has consented to prompt collection. */
-  prompt_collection?: boolean;
   /** Display only: the backend resolves the role from the token's own record on every call. */
   role?: string;
   reason?: string;
@@ -164,7 +160,6 @@ export async function setToken(token: string): Promise<SetTokenOutcome> {
             id: existing.id,
             developer: existing.developer,
             tenant: existing.tenant,
-            prompt_collection: existing.prompt_collection,
             opt_out: existing.opt_out,
             role: existing.role,
             last_validated_at: existing.last_validated_at,
@@ -199,7 +194,6 @@ export async function setToken(token: string): Promise<SetTokenOutcome> {
     id: result.id,
     developer: result.developer,
     tenant: result.tenant ?? undefined,
-    prompt_collection: result.prompt_collection,
     // The backend sends `opt_out` only when it is set, so an answer without it settles a false.
     opt_out: result.opt_out === true,
     role: roleOf(result),
@@ -236,7 +230,7 @@ function within(iso: string | undefined, ms: number): boolean {
  * that gives no verdict keeps the cached id and is retried after RETRY_AFTER_MS. A token
  * stored offline has never been validated, so it is always stale and resolves its id on the
  * first answer. Returns true when the token was revoked and cleared. `force` skips the TTL and
- * retry spacing, never the narrowing.
+ * retry spacing; the opt-out still only narrows.
  */
 export async function revalidateStoredTokenIfStale({ force = false } = {}): Promise<boolean> {
   // Without an endpoint there is no one to ask, and so no failed attempt to record.
@@ -275,7 +269,7 @@ export async function revalidateStoredTokenIfStale({ force = false } = {}): Prom
     return false;
   }
 
-  // A 2xx without an id is the backend's own rejection: drop the identity and consent with it.
+  // A 2xx without an id is the backend's own rejection: drop the identity.
   if (!result.id) {
     writeStoredToken({
       token: stored.token,
@@ -293,9 +287,6 @@ export async function revalidateStoredTokenIfStale({ force = false } = {}): Prom
     id: result.id,
     developer: result.developer,
     tenant: result.tenant ?? undefined,
-    // Narrows only. A revoke reaches the machine here, but a grant waits for the developer to
-    // set the token again, so prompt text never starts leaving a machine with no local action.
-    prompt_collection: stored.prompt_collection === true && result.prompt_collection === true,
     // An answer with an id settles it: the backend sends `opt_out` only when it is set.
     opt_out: optedOut,
     role: roleOf(result),

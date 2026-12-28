@@ -31,7 +31,8 @@ Commands:
 Keys:
   base-url             Backend endpoint URL
   auto-update          Background self-update: on | off
-  classify             Classify prompt intent: on (backend) | off | local (Claude Code)
+  classify             Classify prompt intent through your own \`claude -p\`: local (default) | off
+                       ("on" means local)
   token                Your Pheebs API token (validated on set)`;
 
 export async function runConfig(args: string[]): Promise<void> {
@@ -139,13 +140,13 @@ async function runSet(key: string | undefined, value: string | undefined): Promi
     return;
   }
 
-  if (key === "classify" && value === "local") {
+  if (key === "classify" && (value === "local" || parseBool(value) === true)) {
     updateConfig(classifyModeFields("local"));
     // Imported here so other `config` commands never load the spawn path and the codebook.
     const { alternateAuthSources, canRunClaude } = await import("../classify-local.js");
     // The opt-out gates local mode, and a token stored before it was cached carries none, so ask
     // the backend now rather than classify an opted-out developer until the revalidation TTL.
-    // The narrowing revalidation, not setToken: switching modes must never widen consent.
+    // Revalidation, not setToken: switching modes must never clear a cached opt-out.
     const [revoked, claudeRuns] = await Promise.all([
       revalidateStoredTokenIfStale({ force: true }),
       canRunClaude(),
@@ -183,16 +184,23 @@ async function runSet(key: string | undefined, value: string | undefined): Promi
     return;
   }
 
-  if (key === "auto-update" || key === "classify") {
-    const on = parseBool(value);
-    if (on === undefined) {
-      const allowed = key === "classify" ? `"on", "off", or "local"` : `"on" or "off"`;
-      console.error(`pheebs: ${key} must be ${allowed}.`);
+  if (key === "classify") {
+    if (parseBool(value) !== false) {
+      console.error(`pheebs: classify must be "local" or "off".`);
       process.exit(1);
     }
-    updateConfig(
-      key === "auto-update" ? { autoUpdate: on } : classifyModeFields(on ? "on" : "off"),
-    );
+    updateConfig(classifyModeFields("off"));
+    console.log("pheebs: classify set to off");
+    return;
+  }
+
+  if (key === "auto-update") {
+    const on = parseBool(value);
+    if (on === undefined) {
+      console.error(`pheebs: ${key} must be "on" or "off".`);
+      process.exit(1);
+    }
+    updateConfig({ autoUpdate: on });
     console.log(`pheebs: ${key} set to ${on ? "on" : "off"}`);
     return;
   }

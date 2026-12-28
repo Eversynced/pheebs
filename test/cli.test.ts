@@ -374,6 +374,12 @@ describe("init and doctor scope", () => {
     expect(existsSync(join(home, ".claude", "settings.json"))).toBe(false);
   });
 
+  it("says where prompts go at install, unless classification is off", () => {
+    expect(runScoped("init", "--no-otel").stdout).toContain("your own `claude -p`");
+    runScoped("config", "set", "classify", "off");
+    expect(runScoped("init", "--no-otel").stdout).not.toContain("claude -p");
+  });
+
   it("writes user-level settings with --global", () => {
     const result = runScoped("init", "--global", "--no-otel");
 

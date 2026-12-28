@@ -20,31 +20,24 @@ vi.mock("../src/classify-local.js", () => ({
 const { classifyPrompt } = await import("../src/classify.js");
 
 let storedToken: object | null = null;
-let cfg: object = { baseUrl: "https://api.test" };
+let cfg: object = {};
 
 function withStored(value: object | null): void {
   storedToken = value;
-}
-
-function stubFetch(response: Response | Error): void {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(() => (response instanceof Error ? Promise.reject(response) : Promise.resolve(response))),
-  );
 }
 
 beforeEach(() => {
   readFileSyncMock.mockReset();
   existsSyncMock.mockReset();
   storedToken = null;
-  cfg = { baseUrl: "https://api.test" };
+  cfg = {};
   readFileSyncMock.mockImplementation((p: unknown) => {
     const path = String(p);
     if (path.endsWith("config.json")) return JSON.stringify(cfg);
     if (path.endsWith(".token") && storedToken !== null) return JSON.stringify(storedToken);
     throw new Error("ENOENT");
   });
-  stubFetch(new Response(JSON.stringify({ allowed: true, result: { label: "task" } })));
+  vi.stubGlobal("fetch", vi.fn());
   classifyLocallyMock.mockReset();
   classifyLocallyMock.mockResolvedValue({
     label: "repair",
@@ -58,130 +51,33 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("classifyPrompt — off / no-op", () => {
-  it("returns undefined and sends nothing when classify is disabled in config", async () => {
-    cfg = { baseUrl: "https://api.test", classify: false };
-    withStored({ token: "pheebs_x", prompt_collection: true });
+describe("classifyPrompt: off / no-op", () => {
+  it("returns undefined and runs nothing when classify is off in config", async () => {
+    cfg = { classify: false };
     expect(await classifyPrompt("build me a thing", "claude_code")).toBeUndefined();
-    expect(fetch).not.toHaveBeenCalled();
+    expect(classifyLocallyMock).not.toHaveBeenCalled();
   });
 
   it("returns undefined for an empty prompt", async () => {
-    withStored({ token: "pheebs_x", prompt_collection: true });
     expect(await classifyPrompt("", "claude_code")).toBeUndefined();
-    expect(fetch).not.toHaveBeenCalled();
-  });
-});
-
-describe("classifyPrompt — gated (unclassified, no prompt text sent)", () => {
-  it("returns unclassified and sends nothing when no token is set", async () => {
-    withStored(null);
-    expect(await classifyPrompt("build me a thing", "claude_code")).toEqual({
-      prompt_intent: "unclassified",
-    });
-    expect(fetch).not.toHaveBeenCalled();
-  });
-
-  it("returns unclassified and sends nothing without tenant consent", async () => {
-    withStored({ token: "pheebs_x" }); // no prompt_collection
-    expect(await classifyPrompt("build me a thing", "claude_code")).toEqual({
-      prompt_intent: "unclassified",
-    });
-    expect(fetch).not.toHaveBeenCalled();
-  });
-});
-
-describe("classifyPrompt — consented", () => {
-  beforeEach(() => {
-    withStored({ token: "pheebs_secret", prompt_collection: true });
-  });
-
-  it("POSTs the prompt to /classify-prompt with a Bearer token and maps the result", async () => {
-    stubFetch(
-      new Response(
-        JSON.stringify({
-          allowed: true,
-          result: {
-            label: "repair",
-            requests_verification: true,
-            classifier_version: "or@cb3",
-            task_scope: "cross_cutting",
-          },
-        }),
-      ),
-    );
-    const result = await classifyPrompt("the build is broken", "claude_code");
-    expect(result).toEqual({
-      prompt_intent: "repair",
-      requests_verification: true,
-      classifier_version: "or@cb3",
-      task_scope: "cross_cutting",
-    });
-
-    const [url, init] = (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0];
-    expect(String(url)).toBe("https://api.test/classify-prompt");
-    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer pheebs_secret");
-    expect(JSON.parse(init.body)).toEqual({ prompt: "the build is broken" });
-  });
-
-  it("omits requests_verification when the backend leaves it unset", async () => {
-    stubFetch(new Response(JSON.stringify({ allowed: true, result: { label: "unclassified" } })));
-    expect(await classifyPrompt("hmm", "claude_code")).toEqual({ prompt_intent: "unclassified" });
-  });
-
-  it("returns unclassified when the backend gates the request (allowed:false)", async () => {
-    stubFetch(new Response(JSON.stringify({ allowed: false, reason: "no_consent" })));
-    expect(await classifyPrompt("do the thing", "claude_code")).toEqual({
-      prompt_intent: "unclassified",
-    });
-  });
-
-  it("returns unclassified on a non-2xx", async () => {
-    stubFetch(new Response(null, { status: 503 }));
-    expect(await classifyPrompt("do the thing", "claude_code")).toEqual({
-      prompt_intent: "unclassified",
-    });
-  });
-
-  it("returns unclassified on a network error", async () => {
-    stubFetch(new Error("network down"));
-    expect(await classifyPrompt("do the thing", "claude_code")).toEqual({
-      prompt_intent: "unclassified",
-    });
-  });
-
-  it("omits task_scope entirely when the backend does not size tasks", async () => {
-    stubFetch(
-      new Response(
-        JSON.stringify({ allowed: true, result: { label: "task", classifier_version: "or@cb3" } }),
-      ),
-    );
-    const result = await classifyPrompt("build the thing", "claude_code");
-    expect(result).not.toHaveProperty("task_scope");
-  });
-
-  it("copies a task_scope it does not recognise rather than dropping or judging it", async () => {
-    // Same rule the label already follows: the client stores what the backend said. Validating
-    // the set here would make the client a second opinion on a table it does not own.
-    stubFetch(
-      new Response(
-        JSON.stringify({
-          allowed: true,
-          result: { label: "task", classifier_version: "or@cb9", task_scope: "epic" },
-        }),
-      ),
-    );
-    const result = await classifyPrompt("build the thing", "claude_code");
-    expect(result?.task_scope).toBe("epic");
+    expect(classifyLocallyMock).not.toHaveBeenCalled();
   });
 });
 
 describe("classifyPrompt: local", () => {
-  beforeEach(() => {
-    cfg = { classify: false, classifyLocally: true };
+  it.each([
+    ["no stored setting", {}],
+    ["the old remote `on`", { classify: true }],
+    ["an explicit local", { classify: false, classifyLocally: true }],
+  ])("classifies on-machine under %s", async (_name, stored) => {
+    cfg = stored;
+    expect(await classifyPrompt("the build is broken", "claude_code")).toMatchObject({
+      prompt_intent: "repair",
+    });
+    expect(classifyLocallyMock).toHaveBeenCalled();
   });
 
-  it("classifies on-machine without a backend, a token, or tenant consent", async () => {
+  it("classifies on-machine without a backend or a token", async () => {
     withStored(null);
     expect(await classifyPrompt("the build is broken", "claude_code")).toEqual({
       prompt_intent: "repair",
@@ -193,9 +89,9 @@ describe("classifyPrompt: local", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("never sends the prompt to the backend, even with one configured and consented", async () => {
-    cfg = { baseUrl: "https://api.test", classify: false, classifyLocally: true };
-    withStored({ token: "pheebs_x", prompt_collection: true, opt_out: false });
+  it("makes no request for classification with a backend and a token configured", async () => {
+    cfg = { baseUrl: "https://api.test" };
+    withStored({ token: "pheebs_x", opt_out: false });
     await classifyPrompt("the build is broken", "claude_code");
     expect(classifyLocallyMock).toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
@@ -226,7 +122,7 @@ describe("classifyPrompt: local", () => {
   });
 
   it("waits for a backend's answer before classifying a token whose opt-out is unknown", async () => {
-    cfg = { baseUrl: "https://api.test", classify: false, classifyLocally: true };
+    cfg = { baseUrl: "https://api.test" };
     withStored({ token: "pheebs_x" });
     expect(await classifyPrompt("the build is broken", "claude_code")).toEqual({
       prompt_intent: "unclassified",

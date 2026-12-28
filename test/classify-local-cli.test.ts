@@ -61,11 +61,12 @@ describe.skipIf(process.platform === "win32")("classify local through the built 
     prompt: string,
     extraEnv: NodeJS.ProcessEnv = {},
     payload: Record<string, unknown> = {},
+    config: object = {},
   ) {
     rmSync(calls, { force: true });
     rmSync(`${calls}.stdin`, { force: true });
     const [row] = runHookRows(args, { session_id: "s1", prompt, ...payload }, undefined, {
-      path: `${join(dir, "bin")}${delimiter}${process.env.PATH}`,
+      path: extraEnv.PATH ?? `${join(dir, "bin")}${delimiter}${process.env.PATH}`,
       extraEnv: {
         FAKE_CLAUDE_CALLS: calls,
         OTEL_EXPORTER_OTLP_ENDPOINT: "http://127.0.0.1:9",
@@ -75,10 +76,7 @@ describe.skipIf(process.platform === "win32")("classify local through the built 
       },
       setupHome: (home) => {
         mkdirSync(join(home, ".pheebs"));
-        writeFileSync(
-          join(home, ".pheebs", "config.json"),
-          JSON.stringify({ classify: false, classifyLocally: true }),
-        );
+        writeFileSync(join(home, ".pheebs", "config.json"), JSON.stringify(config));
       },
     }).filter((r) => r.event === "prompt_submitted");
     const recorded = existsSync(calls)
@@ -109,6 +107,22 @@ describe.skipIf(process.platform === "win32")("classify local through the built 
     expect(realpathSync(cwd)).toBe(realpathSync(tmpdir()));
     expect(stripped).toEqual([]);
     expect(guard).toBe("1");
+  });
+
+  it("degrades to unclassified, quietly, on a machine without claude on the PATH", () => {
+    const empty = join(dir, "empty");
+    mkdirSync(empty, { recursive: true });
+    const { row } = run(["hook", "prompt_submitted"], PROMPT, { PATH: empty, PHEEBS_DEBUG: "" });
+    expect(row.prompt_intent).toBe("unclassified");
+    expect(JSON.stringify(row)).not.toContain("login page");
+  });
+
+  it("stays on when an older client stored `on`, and off when switched off", () => {
+    const argv = ["hook", "prompt_submitted"];
+    expect(run(argv, PROMPT, {}, {}, { classify: true }).row.prompt_intent).toBe("repair");
+    const off = run(argv, PROMPT, {}, {}, { classify: false });
+    expect(off.row).not.toHaveProperty("prompt_intent");
+    expect(off.recorded).toEqual([]);
   });
 
   it("sends the previous message from the transcript and keeps it off the event", () => {
