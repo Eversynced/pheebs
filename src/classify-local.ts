@@ -18,6 +18,11 @@ const LOCAL_CLASSIFY_TIMEOUT_MS = 8000;
 
 export const LOCAL_CLASSIFIER_VERSION = `claude-code:${MODEL}@${CODEBOOK_VERSION}`;
 
+// Versions whose labels the local report still counts: the same label set with the same meaning as
+// the current codebook, so a bump does not hide the history already in the log. On a bump, keep the
+// outgoing version here as a literal only if both still hold.
+export const COMPATIBLE_LOCAL_VERSIONS: readonly string[] = [LOCAL_CLASSIFIER_VERSION];
+
 // `--bare` would skip hooks too, but it refuses the subscription login this path exists to use,
 // so hooks, settings, MCP servers, and skills are each switched off by name instead.
 const ARGS = [

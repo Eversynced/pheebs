@@ -10,8 +10,13 @@ vi.mock("node:child_process", () => ({
   spawn: (...a: unknown[]) => spawnMock(...a),
 }));
 
-const { alternateAuthSources, canRunClaude, classifyLocally, LOCAL_CLASSIFIER_VERSION } =
-  await import("../src/classify-local.js");
+const {
+  alternateAuthSources,
+  canRunClaude,
+  classifyLocally,
+  COMPATIBLE_LOCAL_VERSIONS,
+  LOCAL_CLASSIFIER_VERSION,
+} = await import("../src/classify-local.js");
 const { CODEBOOK } = await import("../src/codebook.js");
 
 interface FakeChild extends EventEmitter {
@@ -98,6 +103,8 @@ describe("classifyLocally", () => {
     expect(flagValue("--system-prompt")).toBe(CODEBOOK);
     expect((spawnMock.mock.calls[0][2] as { cwd: string }).cwd).toBe(tmpdir());
     expect(LOCAL_CLASSIFIER_VERSION).toBe("claude-code:claude-haiku-5-5@cb3");
+    // Spelled out so a bump has to decide whether the outgoing version's labels still count.
+    expect(COMPATIBLE_LOCAL_VERSIONS).toEqual(["claude-code:claude-haiku-5-5@cb3"]);
   });
 
   it("strips telemetry from the child's env and marks it as a classifier", async () => {
