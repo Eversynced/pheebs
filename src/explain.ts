@@ -238,7 +238,7 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
     kind: "signal",
     name: "Verification coverage",
     definition:
-      "The share of AI edits followed by a verification action: a test run, typecheck, lint, or build, or a verification-intent prompt that checks work against a reference (tests, but also a PRD, a spec, acceptance criteria).",
+      "The share of AI edits followed by a verification action: a test run, typecheck, lint, or build, or a verification-intent prompt that checks work against a reference (tests, but also a PRD, a spec, acceptance criteria). The local report counts review passes beside it, as sessions with an AI edit, from pheebs 0.8.0 or later, where a review sub-agent ran after an edit; a review is not part of the share.",
   },
   {
     kind: "signal",

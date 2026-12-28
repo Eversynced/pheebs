@@ -650,3 +650,34 @@ describe("normalize: the priced block of a local report", () => {
     expect(backend.kind === "signals" ? backend.fit?.unsized : "not signals").toBeUndefined();
   });
 });
+
+describe("normalize: review pass under verification coverage", () => {
+  const reviewPassOf = (review_pass: unknown, local = true) => {
+    const verification_coverage = { value: 0.5, unit: "share", review_pass };
+    const body = normalize(
+      { sections: { judgement_signals: { enabled: true, verification_coverage } } },
+      { local },
+    ).sections[0].body;
+    return body.kind === "signals" ? body.data[0].reviewPass : "not signals";
+  };
+
+  it("carries both counts, a zero of reviewed sessions included", () => {
+    expect(reviewPassOf({ sessions: 3, reviewed: 0 })).toEqual({ sessions: 3, reviewed: 0 });
+  });
+
+  it("reads an absent or impossible pair as not measured, never as a zero", () => {
+    for (const bad of [
+      undefined,
+      { sessions: 0, reviewed: 0 },
+      { sessions: 2, reviewed: 3 },
+      { sessions: 2 },
+      { sessions: 1.5, reviewed: 1 },
+    ]) {
+      expect(reviewPassOf(bad)).toBeNull();
+    }
+  });
+
+  it("takes none from a backend, whose contract has no such field", () => {
+    expect(reviewPassOf({ sessions: 3, reviewed: 1 }, false)).toBeUndefined();
+  });
+});

@@ -110,6 +110,7 @@ describe("pheebs insights: from the local log", () => {
     expect(stdout).toContain("Sessions: 3 over 3 active week(s)");
     expect(stdout).toContain("Artifact breadth: 1 distinct skills and commands");
     expect(stdout).toMatch(/Verification coverage +100%/);
+    expect(stdout.replace(/\s+/g, " ")).toContain("Review pass: 0 of 1 session with an AI edit");
     // Folded at the terminal's width, so read as one run of text.
     expect(stdout.replace(/\s+/g, " ")).toContain(
       "Model-fit rate: needs prompts labeled by the local classifier",
@@ -125,6 +126,7 @@ describe("pheebs insights: from the local log", () => {
     expect(payload.sections.judgement_signals.verification_coverage).toEqual({
       value: 1,
       unit: "share",
+      review_pass: { sessions: 1, reviewed: 0 },
     });
     expect(payload.sections.judgement_signals.unavailable.model_fit).toBe("needs_classifier_gate");
   });

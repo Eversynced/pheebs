@@ -466,6 +466,27 @@ function renderUnlabeled(signals: Signal[], opts: RenderOptions): string[] {
   });
 }
 
+function renderReviewPass(signals: Signal[], opts: RenderOptions): string[] {
+  return signals.flatMap(({ reviewPass }) => {
+    if (reviewPass === undefined) return [];
+    if (reviewPass === null) {
+      return wrap(
+        "Review pass: not measured, no session with an AI edit came from pheebs 0.8.0 or later",
+        opts.width,
+      );
+    }
+    const { sessions, reviewed } = reviewPass;
+    return wrap(
+      `Review pass: ${formatCount(reviewed)} of ${formatCount(sessions)} session${sessions === 1 ? "" : "s"} with an AI edit from pheebs 0.8.0 or later ran a review sub-agent after an edit`,
+      opts.width,
+    );
+  });
+}
+
+function spaced(block: string[]): string[] {
+  return block.length > 0 ? ["", ...block] : [];
+}
+
 function renderSignals(
   signals: Signal[],
   fit: Fit | undefined,
@@ -498,8 +519,7 @@ function renderSignals(
         { headers: ["Signal", "You", "Team median"], labelWidth },
       );
 
-  const unlabeled = renderUnlabeled(signals, opts);
-  if (unlabeled.length > 0) lines.push("", ...unlabeled);
+  lines.push(...spaced(renderUnlabeled(signals, opts)), ...spaced(renderReviewPass(signals, opts)));
 
   const trended = signals.filter((s) => s.trend.length >= 2);
   if (trended.length > 0) {

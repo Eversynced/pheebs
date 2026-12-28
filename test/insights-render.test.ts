@@ -1217,3 +1217,42 @@ describe("renderInsights: sessions with a prompt the local classifier did not la
     expect(draw(signals({ pushback_rate: bad }))).not.toContain("lower bound");
   });
 });
+
+describe("renderInsights: review pass", () => {
+  const draw = (judgement_signals: Record<string, unknown>, local = true) =>
+    renderInsights(
+      normalize(
+        { sections: { judgement_signals: { enabled: true, ...judgement_signals } } },
+        { local },
+      ),
+      WIDE,
+    )
+      .join(" ")
+      .replace(/\s+/g, " ");
+  const coverage = (review_pass?: unknown) => ({
+    verification_coverage: { value: 0.75, unit: "share", review_pass },
+  });
+
+  it("prints the reviewed sessions over the sessions that could show a review", () => {
+    expect(draw(coverage({ sessions: 4, reviewed: 1 }))).toContain(
+      "Review pass: 1 of 4 sessions with an AI edit from pheebs 0.8.0 or later ran",
+    );
+    expect(draw(coverage({ sessions: 1, reviewed: 0 }))).toContain(
+      "Review pass: 0 of 1 session with",
+    );
+  });
+
+  it("prints one reason line, and no count, when it was not measured", () => {
+    const out = draw(coverage());
+    expect(out.match(/Review pass/g)).toHaveLength(1);
+    expect(out).toContain("Review pass: not measured, no session with an AI edit");
+    expect(out).not.toMatch(/\b0 of/);
+  });
+
+  it("says nothing about it when coverage itself is missing, or the report is a backend's", () => {
+    expect(draw({ unavailable: { verification_coverage: "insufficient_data" } })).not.toContain(
+      "Review pass",
+    );
+    expect(draw(coverage({ sessions: 4, reviewed: 1 }), false)).not.toContain("Review pass");
+  });
+});
