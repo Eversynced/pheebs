@@ -458,7 +458,8 @@ which sends a manager off to fix a token that is fine.
 `signals_by_engineer`. They still count in the funnel and the team stats, which name nobody,
 because dropping them from those misstates the team without protecting anyone. Those two views carry `engineers_named` and `engineers_withheld` so a manager can tell a
 nine-row table over a team of nine from the same table over a team of twelve. `engineers_withheld`
-is a count and never a list; naming who was withheld defeats withholding them.
+is a count and never a list; naming who was withheld defeats withholding them. It counts every
+opted-out developer in the cohort, whatever window was asked for.
 
 The medians are the exception. The median on `signals_by_engineer` and the weekly medians in
 `median_movement` leave opted-out developers out, because a median printed beside the named rows

@@ -295,11 +295,12 @@ paths:
         sends. A client that hides the `--team` flag is a courtesy to the reader, not the gate.
 
         **Who appears by name.** A developer with `opt_out` set is never a row in
-        `practice_heatmap` or `signals_by_engineer`. They still count in the views that name
-        nobody, the funnel and the team stats and the medians, because dropping them there would
-        misstate the team rather than protect anyone. The two views that do name people carry
-        `engineers_named` and `engineers_withheld`, so a nine-row table over a team of nine is
-        distinguishable from the same table over a team of twelve.
+        `practice_heatmap` or `signals_by_engineer`. They still count in the funnel and the team
+        stats, which name nobody, because dropping them there would misstate the team rather than
+        protect anyone. The medians are the exception: they leave opted-out developers out, because
+        a median printed beside the named rows can give a withheld value away. The two views that
+        do name people carry `engineers_named` and `engineers_withheld`, so a nine-row table over a
+        team of nine is distinguishable from the same table over a team of twelve.
 
         **Parts, not percentages**, as everywhere else in this contract: a view reports its
         numerator and its denominator and lets the consumer decide the rounding.
@@ -1363,8 +1364,9 @@ components:
             engineers_withheld:
               type: integer
               description: |
-                Developers in the cohort held back from this table because they opted out. A count
-                and never a list: naming who was withheld defeats withholding them.
+                Developers in the cohort held back from this table because they opted out, everyone
+                who did, whatever window was asked for. A count and never a list: naming who was
+                withheld defeats withholding them.
 
     TeamStats:
       description: |
@@ -1459,9 +1461,8 @@ components:
         weak column is structural, the strongest cell in a column is who demos.
 
         **This view names people**, and withholds opted-out developers exactly as the heatmap does.
-        The median is computed over the whole cohort rather than the named rows, because it answers
-        "is this normal here" and a median over a filtered team would answer a different question
-        without saying so.
+        The median leaves opted-out developers out, because a median printed beside the named rows
+        can give a withheld value away.
       allOf:
         - $ref: "#/components/schemas/InsightsSection"
         - type: object
@@ -1510,13 +1511,20 @@ components:
                   key: { type: string }
                   value: { type: number }
             engineers_named: { type: integer }
-            engineers_withheld: { type: integer }
+            engineers_withheld:
+              type: integer
+              description: |
+                Developers in the cohort held back from this table because they opted out, everyone
+                who did, whatever window was asked for. A count and never a list.
 
     MedianMovement:
       description: |
         The team trend, computed on the median rather than the mean, so one outlier week from one
         engineer does not read as team movement. Structural fixes ship in Layer 1 terms and this is
         where they show up, which is what the annotations are for.
+
+        Opted-out developers are left out of these medians, as they are out of the one on
+        `signals_by_engineer`.
       allOf:
         - $ref: "#/components/schemas/InsightsSection"
         - type: object
