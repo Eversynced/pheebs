@@ -21,17 +21,21 @@ export interface ClassifyAttributes {
  * `unclassified` so a prompt event always carries an intent, and the developer is never blocked.
  *
  * `on` sends prompt text only to the backend, under a token and its tenant's consent; `local`
- * sends it only to the developer's own Claude Code login, unless they opted out.
+ * sends it only to the developer's own Claude Code login, unless they opted out, and with it the
+ * end of the agent's previous message, read from `transcriptPath`.
  */
 export async function classifyPrompt(
   prompt: string,
   tool: AiTool,
+  transcriptPath?: string,
 ): Promise<ClassifyAttributes | undefined> {
   const mode = classifyMode();
   if (mode === "off" || !prompt) return undefined;
 
   const result =
-    mode === "local" ? await classifyOnMachine(prompt, tool) : await classifyRemotely(prompt);
+    mode === "local"
+      ? await classifyOnMachine(prompt, tool, transcriptPath)
+      : await classifyRemotely(prompt);
   if (!result?.label) return { prompt_intent: "unclassified" };
 
   return {
@@ -55,6 +59,7 @@ async function classifyRemotely(prompt: string): Promise<ClassifyResult | undefi
 async function classifyOnMachine(
   prompt: string,
   tool: AiTool,
+  transcriptPath: string | undefined,
 ): Promise<ClassifyResult | undefined> {
   if (tool !== AI_TOOLS.CLAUDE_CODE) return undefined;
   const optOut = optOutStatus();
@@ -63,5 +68,5 @@ async function classifyOnMachine(
   if (optOut === "opted_out" || optOut === "unknown") return undefined;
   // Imported here so hooks outside local mode never load the spawn path and the codebook.
   const { classifyLocally } = await import("./classify-local.js");
-  return classifyLocally(prompt);
+  return classifyLocally(prompt, transcriptPath);
 }

@@ -50,7 +50,7 @@ beforeEach(() => {
     label: "repair",
     requests_verification: false,
     task_scope: "bounded",
-    classifier_version: "claude-code:claude-haiku-5-5@cb3",
+    classifier_version: "claude-code:claude-haiku-5-5@cb4",
   });
 });
 
@@ -187,9 +187,9 @@ describe("classifyPrompt: local", () => {
       prompt_intent: "repair",
       requests_verification: false,
       task_scope: "bounded",
-      classifier_version: "claude-code:claude-haiku-5-5@cb3",
+      classifier_version: "claude-code:claude-haiku-5-5@cb4",
     });
-    expect(classifyLocallyMock).toHaveBeenCalledWith("the build is broken");
+    expect(classifyLocallyMock).toHaveBeenCalledWith("the build is broken", undefined);
     expect(fetch).not.toHaveBeenCalled();
   });
 

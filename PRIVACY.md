@@ -18,12 +18,14 @@ Three facts up front, because they determine everything else:
      ([`src/auto-update.ts`](./src/auto-update.ts)). Left alone, it never runs — `pheebs doctor`
      tells you when a newer version exists instead.
    - **Local classification**: **off by default.** If you opt in with
-     `pheebs config set classify local`, each Claude Code prompt goes to Anthropic through your own
-     `claude -p` login, with or without a backend. See [Local mode](#local-mode).
+     `pheebs config set classify local`, each Claude Code prompt, with the end of the agent's
+     previous message, goes through your own `claude -p` to the model provider or gateway your
+     Claude Code is configured to use (Anthropic by default), with or without a backend. Only the
+     label is stored. See [Local mode](#local-mode).
 2. **One feature sends raw text off your machine, and only one:** prompt classification. It is
-   gated on consent (or, in local mode, sent only to your own Claude Code login), disableable, and
-   described in full below. Everything else is derived
-   locally and sent as a short tag.
+   gated on consent (or, in local mode, sent only through your own Claude Code), disableable, and
+   described in full below. In local mode it also sends the end of the agent's previous message.
+   Everything else is derived locally and sent as a short tag.
 3. **Pheebs captures Claude Code sessions only.** No other agent is recorded.
 
 ## Three setups
@@ -36,8 +38,9 @@ Which of these you run decides what is written and what is sent. The first is th
 | **Local plus backend** (endpoint and token set) | Everything above (with a backend, the background process writes the token rows to the log as it queues them), plus the send queue in `~/.pheebs/outbox/` and your token in `~/.pheebs/.token`. | Each event's envelope and tags (see [The envelope](#the-envelope)) in batches, the token counts as `session_token_usage` events, a token check at session start (about every 12 hours, sooner after an unanswered check), when you set the token and when you switch to `classify local`, and the `pheebs insights` request. No prompt text. |
 | **Backend with prompt classification** (as above, and your tenant has `prompt_collection` consent) | The same as the second row. The prompt text is not written, only the label that comes back. | Everything in the second row, and each prompt's text to the backend's `/classify-prompt`, which answers one label. See [Prompt classification](#prompt-classification--the-one-exception). |
 
-A token stored without an endpoint is kept in `~/.pheebs/.token` and never used. An endpoint without a token writes and sends the same as this setup: the log only, no send queue and no request to the endpoint, prompt classification included. Only `pheebs insights` differs: it stops with an error asking for a token, and `pheebs insights --local` still reads the log. `pheebs config set classify local` is a fourth choice, independent of the three: the prompt goes
-to a headless `claude -p` under your own login instead of to the backend. See [Local mode](#local-mode).
+A token stored without an endpoint is kept in `~/.pheebs/.token` and never used. An endpoint without a token writes and sends the same as this setup: the log only, no send queue and no request to the endpoint, prompt classification included. Only `pheebs insights` differs: it stops with an error asking for a token, and `pheebs insights --local` still reads the log. `pheebs config set classify local` is a fourth choice, independent of the three: the prompt and the
+end of the agent's previous message go to a headless `claude -p` of your own, and the Pheebs
+backend gets neither. See [Local mode](#local-mode).
 
 ## What a row looks like
 
@@ -206,16 +209,24 @@ your token or contacting anything.
 pheebs config set classify local
 ```
 
-The prompt goes to a headless `claude -p` on your machine, under your `/login` account. An
-`ANTHROPIC_API_KEY` in the environment is removed from the child, because headless Claude Code
-would use it even where you declined it. So the prompt reaches the account your session used unless
-the session itself authenticates some other way: an approved env key, or an `apiKeyHelper` in
-settings, which the child does not load; `pheebs config set classify local` warns when it finds
-either. Pheebs's backend never receives it, so the tenant's `prompt_collection` consent is not
-required. Your opt-out still is: an opted-out token
-gets `prompt_intent: "unclassified"` and nothing is run ([`src/classify-local.ts`](./src/classify-local.ts)).
+The prompt goes to a headless `claude -p` on your machine, and from there to the model provider or
+gateway your Claude Code is configured to use (Anthropic by default, under your `/login` account).
+With it goes the end of the agent's previous message: up to the last 600 characters
+of its text, which can contain code, file paths or anything else the agent wrote. Pheebs reads it
+from the last 1 MB of the session's transcript
+([`src/transcript-context.ts`](./src/transcript-context.ts)), without tool calls or tool results.
+Pheebs writes neither to disk; only the label is stored.
 
-- **Claude Code only.** A prompt from any other agent is never sent anywhere.
+An `ANTHROPIC_API_KEY` in the environment is removed from the child, because headless Claude
+Code would use it even where you declined it. So on the default provider both reach the account
+your session used unless the session itself authenticates some other way: an approved env key, or
+an `apiKeyHelper` in settings, which the child does not load; `pheebs config set classify local`
+warns when it finds either. Pheebs's backend never receives them, so the tenant's
+`prompt_collection` consent is not required. Your opt-out still is: an opted-out token gets
+`prompt_intent: "unclassified"` and nothing is run
+([`src/classify-local.ts`](./src/classify-local.ts)).
+
+- **Claude Code only.** Nothing from any other agent is sent anywhere.
 - **No second transcript, no telemetry.** The child runs with `--no-session-persistence`, and
   hooks, settings, MCP servers and telemetry are switched off in it, so the classification
   call is not exported as your own usage.

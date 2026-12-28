@@ -12,11 +12,17 @@ import {
 import { claudeConfigDir, resolveSettingsPath } from "./commands/path.js";
 import { RECURSION_GUARD_ENV } from "./hooks/types.js";
 import { PHEEBS_OTEL_KEYS } from "./otel.js";
+import { previousAssistantText } from "./transcript-context.js";
 import type { ClassifyResult } from "./transport.js";
 
 const LOCAL_CLASSIFY_TIMEOUT_MS = 8000;
 
 export const LOCAL_CLASSIFIER_VERSION = `claude-code:${MODEL}@${CODEBOOK_VERSION}`;
+
+// Versions whose labels the local report still counts: the same label set with the same meaning as
+// the current codebook, so a bump does not hide the history already in the log. On a bump, keep the
+// outgoing version here as a literal only if both still hold.
+export const COMPATIBLE_LOCAL_VERSIONS: readonly string[] = [LOCAL_CLASSIFIER_VERSION];
 
 // `--bare` would skip hooks too, but it refuses the subscription login this path exists to use,
 // so hooks, settings, MCP servers, and skills are each switched off by name instead.
@@ -25,7 +31,7 @@ const ARGS = [
   "--model",
   MODEL,
   "--effort",
-  "low",
+  "medium",
   "--system-prompt",
   CODEBOOK,
   "--json-schema",
@@ -138,10 +144,15 @@ function runClaude(
   });
 }
 
-export async function classifyLocally(prompt: string): Promise<ClassifyResult | undefined> {
+export async function classifyLocally(
+  prompt: string,
+  transcriptPath?: string,
+): Promise<ClassifyResult | undefined> {
+  const previous = (transcriptPath && previousAssistantText(transcriptPath)) || "(none)";
+  const input = `<previous_assistant_turn>\n${previous}\n</previous_assistant_turn>\n<prompt>\n${prompt}\n</prompt>`;
   // Run outside the repo so the child picks up no project CLAUDE.md, which would change what the
   // codebook is classifying against.
-  const run = await runClaude(ARGS, { input: prompt, cwd: tmpdir(), env: childEnv() });
+  const run = await runClaude(ARGS, { input, cwd: tmpdir(), env: childEnv() });
   return run?.code === 0 ? parse(run.stdout) : undefined;
 }
 

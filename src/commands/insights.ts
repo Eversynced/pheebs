@@ -1,6 +1,6 @@
 import { buildLocalReport } from "@eversynced/pheebs-core";
 import { hasBackend } from "../backend-config.js";
-import { LOCAL_CLASSIFIER_VERSION } from "../classify-local.js";
+import { COMPATIBLE_LOCAL_VERSIONS } from "../classify-local.js";
 import { resolveLogPath } from "../config.js";
 import { renderExplain } from "../explain.js";
 import { fetchInsights, fetchTeamInsights } from "../insights.js";
@@ -178,7 +178,7 @@ async function runLocal(days: number, json: boolean): Promise<void> {
     windows,
     // Only labels the developer's own classifier wrote count: a backend's classifier is not
     // vouched for here.
-    gatedClassifiers: new Set([LOCAL_CLASSIFIER_VERSION]),
+    gatedClassifiers: new Set(COMPATIBLE_LOCAL_VERSIONS),
     prices: { pricer, asOf: PRICE_DATA_AS_OF },
   });
   if (json) {
