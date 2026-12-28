@@ -28,7 +28,6 @@ describe("openapi.yaml", () => {
   });
 
   it("drops /classify-prompt and deprecates prompt_collection", () => {
-    expect(spec).toContain('\n  version: "1.13.0"\n');
     expect(spec).toContain("Two routes are required: `/ingest` and `/validate-token`.");
     expect(spec).not.toMatch(/\n {2}\/classify-prompt:/);
     expect(spec).not.toContain("ClassifyResponse");
@@ -45,6 +44,15 @@ describe("openapi.yaml", () => {
     );
     expect(doc).toContain("Contract 1.12.0 deprecates `/otel`");
     expect(doc).toContain("## `/otel` (deprecated, optional)");
+  });
+
+  it("says in the contract doc that 1.14.0 leaves opted-out developers out of team numbers", () => {
+    expect(spec).toContain('\n  version: "1.14.0"\n');
+    const doc = readFileSync(
+      join(import.meta.dirname, "..", "docs", "backend-contract.md"),
+      "utf-8",
+    );
+    expect(doc).toContain("Contract 1.14.0 keeps opted-out developers out");
   });
 
   it("carries the version that deprecated Cursor and Codex, and marks what they produced", () => {

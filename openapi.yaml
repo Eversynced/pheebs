@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Pheebs backend contract
-  version: "1.13.0"
+  version: "1.14.0"
   description: |
     The routes a Pheebs backend answers. The client holds only a base URL and a
     per-developer token, so anything implementing this contract is a Pheebs backend.
@@ -297,10 +297,10 @@ paths:
         **Who appears by name.** A developer with `opt_out` set is never a row in
         `practice_heatmap` or `signals_by_engineer`. They still count in the funnel and the team
         stats, which name nobody, because dropping them there would misstate the team rather than
-        protect anyone. The medians are the exception: they leave opted-out developers out, because
-        a median printed beside the named rows can give a withheld value away. The two views that
-        do name people carry `engineers_named` and `engineers_withheld`, so a nine-row table over a
-        team of nine is distinguishable from the same table over a team of twelve.
+        protect anyone. The medians and `repair_attribution` are the exceptions: they leave
+        opted-out developers out, because either could give a withheld developer away. The two
+        views that do name people carry `engineers_named` and `engineers_withheld`, so a nine-row
+        table over a team of nine is distinguishable from the same table over a team of twelve.
 
         **Parts, not percentages**, as everywhere else in this contract: a view reports its
         numerator and its denominator and lets the consumer decide the rounding.
@@ -1695,12 +1695,16 @@ components:
 
     TeamRepairAttribution:
       description: |
-        The engineer's `repair_attribution` summed across the team, with the same readings under
-        the same caveats. It names nobody, so opted-out developers count in it.
+        The engineer's `repair_attribution` summed across the named developers, with the same
+        readings under the same caveats. Opted-out developers are left out of the sum, and whether
+        they had work in the window never changes whether the view is sent: either would let a
+        reader date that work by changing `days`.
 
-        **Zeros are a finding here.** A team with labeled work and none of it repair-heavy reports
-        `sessions: 0`, which is a statement about the team, where on the engineer's report the
-        same is only an absence. A team with no labeled work answers `insufficient_data`.
+        **Zeros are a finding here.** Named developers with labeled work and none of it
+        repair-heavy report `sessions: 0`, which is a statement about the team, where on the
+        engineer's report the same is only an absence. When each named developer has either no
+        labeled work, or repair-heavy work with no model usage, the view answers
+        `insufficient_data`.
       allOf:
         - $ref: "#/components/schemas/InsightsSection"
         # The counts are required only on an enabled view: an off one carries its reason instead.

@@ -127,6 +127,10 @@ written for 1.12.0 needs no change to stay conformant, and can keep the route wh
 still call it. It also deprecates `prompt_collection` on `/validate-token`, which current clients
 ignore.
 
+Contract 1.14.0 keeps opted-out developers out of the medians and the `repair_attribution` sum on
+`/insights/team`, and counts every one of them in `engineers_withheld`, whatever window was asked
+for. No route or property changes shape.
+
 ## Prompt labels
 
 A Claude Code prompt event carries `prompt_intent`, unless the developer switched classification
@@ -461,9 +465,9 @@ nine-row table over a team of nine from the same table over a team of twelve. `e
 is a count and never a list; naming who was withheld defeats withholding them. It counts every
 opted-out developer in the cohort, whatever window was asked for.
 
-The medians are the exception. The median on `signals_by_engineer` and the weekly medians in
-`median_movement` leave opted-out developers out, because a median printed beside the named rows
-can give a withheld value away. A signal with fewer than three values has no median: over one or
+The medians and `repair_attribution` are the exceptions. The median on `signals_by_engineer`, the
+weekly medians in `median_movement` and the repair sum leave opted-out developers out, because each
+could give a withheld developer away. A signal with fewer than three values has no median: over one or
 two people it is just their values.
 
 **Availability is per view, not just per section.** The eight views do not cost the same to build.
@@ -486,10 +490,12 @@ window four ways — complete, incomplete, no telemetry, unpriced — and they d
 each other. A session with no usage telemetry is not a session whose model is missing from your
 price table; the first is a gap in what reached you, the second is one you can close this afternoon.
 
-`repair_attribution` is the engineer's block summed across the team, under the same caveats. It
-names nobody, so opted-out developers count in it. Unlike the engineer's, it is sent with zeros
-when the team had labeled work and none of it was repair-heavy, since that is a statement about the
-team; a team with no labeled work answers `insufficient_data`.
+`repair_attribution` is the engineer's block summed across the named developers, under the same
+caveats. Opted-out developers are left out of the sum, and whether they had work in the window never
+changes whether the view is sent: either would let a reader date that work by changing `days`. Unlike
+the engineer's, it is sent with zeros when the named developers had labeled work and none of it was
+repair-heavy, since that is a statement about the team. When each of them has either no labeled
+work, or repair-heavy work with no model usage, it answers `insufficient_data`.
 
 **A cohort smaller than the tenant is not defined today, and does not need to be.** Every response
 names what it answered for, so a backend can grow a selector later, a client reading tenant-wide
