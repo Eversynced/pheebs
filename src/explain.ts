@@ -1,3 +1,4 @@
+import { REVIEWER_AGENT_TYPES } from "./hooks/role.js";
 import { type RenderOptions, wrap } from "./insights-render.js";
 
 export type GlossaryKind = "state" | "reading" | "competency" | "practice" | "signal";
@@ -147,7 +148,7 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
   {
     kind: "practice",
     name: "Review pass",
-    definition: "A review sub-agent runs over the work",
+    definition: `A review sub-agent runs over the work. Only a recognized reviewer (${REVIEWER_AGENT_TYPES.join(", ")}) is counted`,
     competency: "Evals",
   },
   {
@@ -237,8 +238,7 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
   {
     kind: "signal",
     name: "Verification coverage",
-    definition:
-      "The share of AI edits followed by a verification action: a test run, typecheck, lint, or build, or a verification-intent prompt that checks work against a reference (tests, but also a PRD, a spec, acceptance criteria).",
+    definition: `The share of AI edits followed by a verification action: a test run, typecheck, lint, or build, or a verification-intent prompt that checks work against a reference (tests, but also a PRD, a spec, acceptance criteria). The local report counts review passes beside it, as sessions with an AI edit, from pheebs 0.8.0 or later, where a recognized reviewer (${REVIEWER_AGENT_TYPES.join(", ")}) ran after an edit. Other reviewers are not counted, and a review is not part of the share.`,
   },
   {
     kind: "signal",

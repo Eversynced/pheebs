@@ -18,6 +18,10 @@ const AGENT_ROLES: Record<string, SubagentRole> = {
   "claude-code-guide": "generate",
 };
 
+export const REVIEWER_AGENT_TYPES: readonly string[] = Object.keys(AGENT_ROLES).filter(
+  (agentType) => AGENT_ROLES[agentType] === "review",
+);
+
 // Table-only classification: unknown agent types default to `generate` so a
 // review pass is never credited unless its type is listed above. Crediting a
 // review that never happened is the more damaging error here than missing one.

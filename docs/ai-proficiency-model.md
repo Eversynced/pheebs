@@ -104,7 +104,7 @@ The verification machinery wired into the agent loop: test runs, typecheck, lint
 | Practice | What it states |
 | :-- | :-- |
 | In-loop verification (anchor) | The agent loop runs tests, typecheck, lint, or build, with pass and fail outcomes |
-| Review pass | A review sub-agent runs over the work |
+| Review pass | A review sub-agent runs over the work. Only a recognized reviewer (`code-reviewer`) is counted |
 | Eval harness present | An eval harness exists in the repo |
 | Fix loop (pattern) | A failing test run, an edit, then a passing test run in one session |
 | Test-gated ship (pattern) | A test run shortly before a commit, push, or PR in the same session |
@@ -303,7 +303,7 @@ text is never stored. Signals move in both directions, and there are no levels o
 
 | Signal | What it measures |
 | :-- | :-- |
-| **Verification coverage** | The share of AI edits followed by a verification action: a test run, typecheck, lint, or build, or a verification-intent prompt that checks work against a reference (tests, but also a PRD, a spec, acceptance criteria). |
+| **Verification coverage** | The share of AI edits followed by a verification action: a test run, typecheck, lint, or build, or a verification-intent prompt that checks work against a reference (tests, but also a PRD, a spec, acceptance criteria). The local report counts review passes beside it, as sessions with an AI edit, from pheebs 0.8.0 or later, where a recognized reviewer (`code-reviewer`) ran after an edit. Other reviewers are not counted, and a review is not part of the share. |
 | **Pushback rate** | How often the engineer challenges or questions AI output rather than accepting it. Questioning collapses precisely when output looks polished, so a session that produced a lot of code and drew no pushback is the risk pattern. |
 | **Refinement-to-repair ratio** | Whether follow-up prompts refine intent (healthy iteration) or repair breakage (rework). |
 | **Wholesale-accept rate** | Sessions with no pushback, no repair, and no verification, which ended in approval or silence, weighted by lines changed: a one-line rename barely registers and a session that wrote hundreds of lines counts in proportion. The red flag is polished output plus no questions asked. |

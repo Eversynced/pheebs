@@ -45,6 +45,14 @@ export interface Signal {
   unlabeled?: number;
   /** Which way those prompts can move the value, and so which way it can be wrong. */
   bound?: "lower" | "upper";
+  /** Local verification coverage only: null when the log gave no usable count. */
+  reviewPass?: ReviewPass | null;
+}
+
+/** Edited sessions a review could show in, and those of them that ran one after an edit. */
+export interface ReviewPass {
+  sessions: number;
+  reviewed: number;
 }
 
 /** The fit rate's own denominator and both directions of miss. */
@@ -309,6 +317,15 @@ function repertoireOf(
   };
 }
 
+// A share of no sessions, or of more than there were, is not a count to print.
+function reviewPassOf(raw: unknown): ReviewPass | null {
+  if (!isRecord(raw)) return null;
+  const sessions = count(raw.sessions);
+  const reviewed = count(raw.reviewed);
+  if (!sessions || reviewed === undefined || reviewed > sessions) return null;
+  return { sessions, reviewed };
+}
+
 function signalsOf(section: Record<string, unknown>, local: boolean): Signal[] {
   return SIGNALS.flatMap(([key, name]) => {
     const raw = section[key];
@@ -327,6 +344,8 @@ function signalsOf(section: Record<string, unknown>, local: boolean): Signal[] {
             unlabeled: count(raw.with_unlabeled),
             bound: BOUNDS[key],
           }),
+        ...(local &&
+          key === "verification_coverage" && { reviewPass: reviewPassOf(raw.review_pass) }),
       },
     ];
   });

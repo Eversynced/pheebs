@@ -8,6 +8,7 @@
 
 import stringWidth from "string-width";
 import wrapAnsi from "wrap-ansi";
+import { REVIEWER_AGENT_TYPES } from "./hooks/role.js";
 import type {
   Attribution,
   Cost,
@@ -466,6 +467,31 @@ function renderUnlabeled(signals: Signal[], opts: RenderOptions): string[] {
   });
 }
 
+function renderReviewPass(signals: Signal[], opts: RenderOptions): string[] {
+  return signals.flatMap(({ reviewPass }) => {
+    if (reviewPass === undefined) return [];
+    if (reviewPass === null) {
+      return wrap(
+        "Review pass: not measured, no session with an AI edit came from pheebs 0.8.0 or later",
+        opts.width,
+      );
+    }
+    const { sessions, reviewed } = reviewPass;
+    const measured = `${formatCount(sessions)} session${sessions === 1 ? "" : "s"} with an AI edit from pheebs 0.8.0 or later`;
+    const names = REVIEWER_AGENT_TYPES.join(", ");
+    // A bare zero reads as "no review happened", when reviewers outside the table are invisible here.
+    const found =
+      reviewed === 0
+        ? `no recognized reviewer (${names}) seen after an edit in ${measured}`
+        : `${reviewed < sessions ? "at least " : ""}${formatCount(reviewed)} of ${measured} ran a recognized reviewer (${names}) after an edit`;
+    return wrap(`Review pass: ${found}. Other reviewers are not counted.`, opts.width);
+  });
+}
+
+function spaced(block: string[]): string[] {
+  return block.length > 0 ? ["", ...block] : [];
+}
+
 function renderSignals(
   signals: Signal[],
   fit: Fit | undefined,
@@ -498,8 +524,7 @@ function renderSignals(
         { headers: ["Signal", "You", "Team median"], labelWidth },
       );
 
-  const unlabeled = renderUnlabeled(signals, opts);
-  if (unlabeled.length > 0) lines.push("", ...unlabeled);
+  lines.push(...spaced(renderUnlabeled(signals, opts)), ...spaced(renderReviewPass(signals, opts)));
 
   const trended = signals.filter((s) => s.trend.length >= 2);
   if (trended.length > 0) {
