@@ -77,7 +77,9 @@ describe("classifyLocally", () => {
       task_scope: "bounded",
       classifier_version: LOCAL_CLASSIFIER_VERSION,
     });
-    expect(child.received).toBe("the build is broken");
+    expect(child.received).toBe(
+      "<previous_assistant_turn>\n(none)\n</previous_assistant_turn>\n<prompt>\nthe build is broken\n</prompt>",
+    );
     const [command, args] = spawnMock.mock.calls[0] as [string, string[]];
     expect(command).toBe("claude");
     expect(args).not.toContain("the build is broken");
@@ -102,9 +104,36 @@ describe("classifyLocally", () => {
     expect(JSON.parse(flagValue("--json-schema")).properties.label.enum).toContain("repair");
     expect(flagValue("--system-prompt")).toBe(CODEBOOK);
     expect((spawnMock.mock.calls[0][2] as { cwd: string }).cwd).toBe(tmpdir());
-    expect(LOCAL_CLASSIFIER_VERSION).toBe("claude-code:claude-haiku-5-5@cb3");
+    expect(LOCAL_CLASSIFIER_VERSION).toBe("claude-code:claude-haiku-5-5@cb4");
     // Spelled out so a bump has to decide whether the outgoing version's labels still count.
-    expect(COMPATIBLE_LOCAL_VERSIONS).toEqual(["claude-code:claude-haiku-5-5@cb3"]);
+    expect(flagValue("--effort")).toBe("medium");
+  });
+
+  it("counts no cb3 label: unclassified, pushback and direction changed meaning in cb4", () => {
+    expect(COMPATIBLE_LOCAL_VERSIONS).toEqual(["claude-code:claude-haiku-5-5@cb4"]);
+  });
+
+  it("sends the end of the agent's last message ahead of the prompt", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "pheebs-context-"));
+    const transcript = join(dir, "s.jsonl");
+    writeFileSync(
+      transcript,
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2026-01-01T00:00:00.000Z",
+        message: { content: [{ type: "text", text: "Drop the zebra column?" }] },
+      }),
+    );
+    const child = fakeChild(
+      cliResult({ label: "approval", requests_verification: false, task_scope: "n/a" }),
+    );
+    spawnMock.mockReturnValue(child);
+    await classifyLocally("yes", transcript);
+    rmSync(dir, { recursive: true, force: true });
+    expect(child.received).toBe(
+      "<previous_assistant_turn>\nDrop the zebra column?\n</previous_assistant_turn>\n<prompt>\nyes\n</prompt>",
+    );
+    expect(JSON.stringify(spawnMock.mock.calls[0][1])).not.toContain("zebra");
   });
 
   it("strips telemetry from the child's env and marks it as a classifier", async () => {

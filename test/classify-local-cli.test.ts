@@ -32,6 +32,7 @@ if (process.env.FAKE_CLAUDE_MODE === "exit-early") process.exit(0);
 let input = "";
 process.stdin.on("data", (chunk) => { input += chunk; });
 process.stdin.on("end", () => {
+  fs.appendFileSync(process.env.FAKE_CLAUDE_CALLS + ".stdin", input);
   setTimeout(() => {
     process.stdout.write(JSON.stringify({ type: "result", structured_output: {
       label: input ? "repair" : "unclassified", requests_verification: false, task_scope: "bounded" } }));
@@ -55,9 +56,15 @@ describe.skipIf(process.platform === "win32")("classify local through the built 
 
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-  function run(args: string[], prompt: string, extraEnv: NodeJS.ProcessEnv = {}) {
+  function run(
+    args: string[],
+    prompt: string,
+    extraEnv: NodeJS.ProcessEnv = {},
+    payload: Record<string, unknown> = {},
+  ) {
     rmSync(calls, { force: true });
-    const [row] = runHookRows(args, { session_id: "s1", prompt }, undefined, {
+    rmSync(`${calls}.stdin`, { force: true });
+    const [row] = runHookRows(args, { session_id: "s1", prompt, ...payload }, undefined, {
       path: `${join(dir, "bin")}${delimiter}${process.env.PATH}`,
       extraEnv: {
         FAKE_CLAUDE_CALLS: calls,
@@ -88,7 +95,7 @@ describe.skipIf(process.platform === "win32")("classify local through the built 
     expect(row).toMatchObject({
       prompt_intent: "repair",
       task_scope: "bounded",
-      classifier_version: "claude-code:claude-haiku-5-5@cb3",
+      classifier_version: "claude-code:claude-haiku-5-5@cb4",
     });
     expect(JSON.stringify(row)).not.toContain("login page");
 
@@ -102,6 +109,42 @@ describe.skipIf(process.platform === "win32")("classify local through the built 
     expect(realpathSync(cwd)).toBe(realpathSync(tmpdir()));
     expect(stripped).toEqual([]);
     expect(guard).toBe("1");
+  });
+
+  it("sends the previous message from the transcript and keeps it off the event", () => {
+    const transcript = join(dir, "transcript.jsonl");
+    writeFileSync(
+      transcript,
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2026-01-01T00:00:00.000Z",
+        message: { content: [{ type: "text", text: "Drop the zebra column?" }] },
+      }),
+    );
+    const { row, recorded } = run(
+      ["hook", "prompt_submitted"],
+      "yes",
+      {},
+      {
+        transcript_path: transcript,
+      },
+    );
+    expect(readFileSync(`${calls}.stdin`, "utf-8")).toContain("Drop the zebra column?");
+    expect(recorded[0].argv.join(" ")).not.toContain("zebra");
+    expect(JSON.stringify(row)).not.toContain("zebra");
+  });
+
+  it("still labels the prompt when the transcript is missing", () => {
+    const { row } = run(
+      ["hook", "prompt_submitted"],
+      PROMPT,
+      {},
+      {
+        transcript_path: join(dir, "gone.jsonl"),
+      },
+    );
+    expect(row.prompt_intent).toBe("repair");
+    expect(readFileSync(`${calls}.stdin`, "utf-8")).toContain("(none)");
   });
 
   it("stamps the prompt when it was submitted, not when classification finished", () => {

@@ -3,9 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const OLDER = "claude-code:older-model@cb3";
+const OLDER = "claude-code:older-model@cb4";
 
-// No older version exists yet, so one is added to the list to pin that the report reads all of it.
+// No older compatible version exists, so one is added to the list to pin that the report reads all of it.
 vi.mock("../src/classify-local.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/classify-local.js")>();
   return { ...actual, COMPATIBLE_LOCAL_VERSIONS: [...actual.COMPATIBLE_LOCAL_VERSIONS, OLDER] };
@@ -59,7 +59,7 @@ describe("pheebs insights --local: which classifier versions count", () => {
   });
 
   it.each([
-    "claude-code:claude-haiku-5-5@cb2",
+    "claude-code:claude-haiku-5-5@cb3",
     "some-backend-classifier@v9",
   ])("leaves out a label from %s", async (version) => {
     const signals = await signalsFor(version);

@@ -363,6 +363,10 @@ function noteTranscript(
   } catch {}
 }
 
+function readTranscriptPath(payload: Record<string, unknown>): string | undefined {
+  return typeof payload.transcript_path === "string" ? payload.transcript_path : undefined;
+}
+
 export async function handleHookEvent(
   tool: AiTool,
   eventName: string,
@@ -412,7 +416,7 @@ export async function handleHookEvent(
   // where its mode's gate allows; it degrades rather than throws, and is bounded by the remote
   // timeout, or the longer local one under `classify local`.
   if (eventName === EVENTS.PromptSubmitted && typeof payload.prompt === "string") {
-    const classified = await classifyPrompt(payload.prompt, tool);
+    const classified = await classifyPrompt(payload.prompt, tool, readTranscriptPath(payload));
     if (classified) Object.assign(extra, classified);
   }
 

@@ -45,6 +45,15 @@ privacy line.
 
 ## Findings
 
+### 2026-12-28: a Claude Code transcript writes one content block per assistant line, and `UserPromptSubmit` can run before the current prompt is in it [Status: CONFIRMED for headless `claude -p` 2.1.358; an interactive session UNVERIFIED]
+
+- **Tool(s):** claude_code
+- **Hook / event:** `UserPromptSubmit` → `prompt_submitted`, with `classify local`
+- **Claim (doc/assumption):** the last assistant message is one transcript line, and the file at `transcript_path` exists when the hook runs.
+- **Finding:** a `type: "assistant"` line carries `message.content` as an array of one block (`text`, `thinking` or `tool_use`), with `timestamp` and `isSidechain`; a response with several blocks is several lines sharing `message.id`. At the first prompt of a new session the file did not exist yet. At a resumed session's prompt the file held the previous turn's assistant line and not the new prompt's `user` line.
+- **Method:** a synchronous project-level `UserPromptSubmit` hook recording only line types, block types and whether ids matched, over two `claude -p` turns; a `python3 -I` count of blocks per assistant line over up to 40 local transcripts (9,507 lines, all one block).
+- **Impact:** `src/transcript-context.ts` takes the last line that has text, and a missing file means no context. No schema change.
+
 ### 2026-12-11: `@pydantic/genai-prices` 0.3.0 prices Claude models by day, by tier, and from an input total that includes cache [Status: CONFIRMED on the bundled data of 0.3.0]
 
 - **Tool(s):** claude_code
