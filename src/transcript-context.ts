@@ -9,6 +9,8 @@ function assistantText(line: string): string | undefined {
   try {
     const entry = JSON.parse(line);
     if (entry?.type !== "assistant" || entry.isSidechain) return undefined;
+    // Claude Code writes API errors and placeholder replies as assistant lines of its own.
+    if (entry.isApiErrorMessage || entry.message.model === "<synthetic>") return undefined;
     // The hook runs beside the session, so the reply to this very prompt may already be there.
     if (Date.parse(entry.timestamp) > performance.timeOrigin) return undefined;
     const text = entry.message.content

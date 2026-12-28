@@ -53,6 +53,21 @@ describe("previousAssistantText", () => {
     ).toBe("mine");
   });
 
+  it("skips an API error line", () => {
+    expect(
+      read(assistant([text("mine")]), assistant([text("an error")], { isApiErrorMessage: true })),
+    ).toBe("mine");
+  });
+
+  it("skips a synthetic placeholder line", () => {
+    const placeholder = JSON.stringify({
+      type: "assistant",
+      timestamp: PAST,
+      message: { model: "<synthetic>", content: [text("a placeholder")] },
+    });
+    expect(read(assistant([text("mine")]), placeholder)).toBe("mine");
+  });
+
   it("skips a message written after the hook started, which answers this prompt", () => {
     const later = new Date(Date.now() + 60_000).toISOString();
     expect(
