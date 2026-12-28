@@ -113,6 +113,10 @@ export function hasUserLevelInstall(): boolean {
 const CLASSIFY_NOTICE =
   "pheebs: each prompt, with the end of the agent's previous message, is classified by your own `claude -p`; only the label is stored. Turn it off with `pheebs config set classify off`.";
 
+function announceClassification(print: (message: string) => void): void {
+  if (classifyMode() === "local") print(CLASSIFY_NOTICE);
+}
+
 export async function runInit(options?: { project?: boolean }): Promise<void> {
   // Materialize config.json so settings are visible and hand-editable after a non-interactive init.
   ensureConfig();
@@ -132,7 +136,7 @@ export async function runInit(options?: { project?: boolean }): Promise<void> {
   console.log(
     `pheebs: wrote ${result.definitionCount} hook entries across ${result.hookTypeCount} hook types to ${result.settingsPath} (${result.level})`,
   );
-  if (classifyMode() === "local") console.log(CLASSIFY_NOTICE);
+  announceClassification(console.log);
 
   const { runArtifactScan } = await import("../scanner.js");
   runArtifactScan(AI_TOOLS.CLAUDE_CODE);
@@ -206,7 +210,7 @@ export async function runInitInteractive(): Promise<void> {
     `${TOOL_LABELS[AI_TOOLS.CLAUDE_CODE]}: ${result.definitionCount} hooks across ${result.hookTypeCount} types → ${result.settingsPath} (${result.level})`,
   );
 
-  if (classifyMode() === "local") log.info(CLASSIFY_NOTICE);
+  announceClassification((message) => log.info(message));
 
   outro("Done ✓");
 }
