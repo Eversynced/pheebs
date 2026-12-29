@@ -202,12 +202,12 @@ you run them in, and `pheebs init` prints the warning. A helper passed only thro
 
 Claude Code removes `CLAUDE_CODE_OAUTH_TOKEN` from what hooks can see. So `pheebs init`, `doctor`,
 `update` and `config set` look for it in your shell and record its name, never its value, in
-`~/.pheebs/alternate-auth.json` (owner-only), which the hook reads. A later run of one of them from
-a shell without it, outside Claude Code, removes the record. **Not caught:** a token exported in
-your shell when none of those commands has run since, or when the latest of them ran from a shell
-without it, such as a second terminal or a scheduled job. The default then classifies on the
-`/login` account, so run `pheebs doctor` from the shell that exports it, not from inside Claude
-Code, or turn classification off. An opted-out token gets
+`~/.pheebs/alternate-auth.json` (owner-only), which the hook reads. Those commands only add to the
+record and never remove it, so the default stays held back after the token is gone, until you run
+`pheebs config set classify local`. **Not caught:** a token exported in your shell when none of
+those commands has run since. The default then classifies on the `/login` account, so run
+`pheebs doctor` from the shell that exports it, not from inside Claude Code, or turn
+classification off. An opted-out token gets
 `prompt_intent: "unclassified"` and nothing is run
 ([`src/classify-local.ts`](./src/classify-local.ts)).
 

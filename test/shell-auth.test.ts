@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -35,23 +35,24 @@ describe("the record of a token exported in the shell", () => {
     expect(alternateAuthSources()).toEqual([TOKEN]);
   });
 
-  it("is cleared by a shell that no longer has the token", () => {
+  it.each([
+    ["a shell", ""],
+    ["a run inside Claude Code", "1"],
+  ])("is kept by %s without the token", (_, claudeCode) => {
     vi.stubEnv(TOKEN, "sk-ant-oat-secret");
     rememberShellAuth();
     vi.stubEnv(TOKEN, "");
-    rememberShellAuth();
-    expect(existsSync(marker)).toBe(false);
-    expect(alternateAuthSources()).toEqual([]);
-  });
-
-  // The background update runs from a hook, which never sees the token.
-  it("survives a run inside Claude Code, which strips the token", () => {
-    vi.stubEnv(TOKEN, "sk-ant-oat-secret");
-    rememberShellAuth();
-    vi.stubEnv(TOKEN, "");
-    vi.stubEnv("CLAUDECODE", "1");
+    vi.stubEnv("CLAUDECODE", claudeCode);
     rememberShellAuth();
     expect(alternateAuthSources()).toEqual([TOKEN]);
+  });
+
+  it("keeps a name it does not know when it adds one", () => {
+    mkdirSync(join(home, ".pheebs"));
+    writeFileSync(marker, JSON.stringify({ kinds: ["SOME_OTHER_TOKEN"] }));
+    vi.stubEnv(TOKEN, "sk-ant-oat-secret");
+    rememberShellAuth();
+    expect(JSON.parse(readFileSync(marker, "utf-8")).kinds).toEqual(["SOME_OTHER_TOKEN", TOKEN]);
   });
 
   it("holds back when the record is there but unreadable", () => {

@@ -11,8 +11,6 @@ delete process.env.ANTHROPIC_API_KEY;
 delete process.env.ANTHROPIC_AUTH_TOKEN;
 delete process.env.CLAUDE_PROJECT_DIR;
 delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
-// Marks an environment Claude Code built, where the OAuth token is missing whatever the shell has.
-delete process.env.CLAUDECODE;
 
 // Classification is on by default, so a test that submits a prompt would otherwise run the
 // developer's own `claude`, on their account. The stub cannot shadow a `claude.exe`, so folders

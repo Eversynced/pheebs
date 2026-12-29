@@ -80,11 +80,24 @@ describe.skipIf(process.platform === "win32")("classify state outside the hook",
     "init",
     "update",
     "config set auto-update off",
-  ])("`%s` records a shell token, so the hook holds back until a shell without it runs", (command) => {
+  ])("`%s` records a shell token for good, so the hook keeps holding back", (command) => {
     expect(run(command, {}, OAUTH)).not.toContain("secret");
     expect(promptIntent()).toBe("unclassified");
 
     run(command, {});
+    expect(promptIntent()).toBe("unclassified");
+  });
+
+  it.each([
+    "doctor",
+    "update",
+  ])("`%s` says classification is off for a token seen earlier, and names the way back", (command) => {
+    run("doctor", {}, OAUTH);
+    const out = run(command, {});
+    expect(out).toContain("classification is off because CLAUDE_CODE_OAUTH_TOKEN was seen");
+    expect(out).toContain("pheebs config set classify local");
+
+    run("config set classify local", {});
     expect(promptIntent()).toBe("repair");
   });
 
