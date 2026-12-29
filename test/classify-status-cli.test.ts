@@ -122,13 +122,33 @@ describe.skipIf(process.platform === "win32")("classify state outside the hook",
   });
 
   it("classifies with a recorded token once local is chosen", () => {
-    expect(run("config set classify local", {}, OAUTH)).toContain("CLAUDE_CODE_OAUTH_TOKEN is set");
+    expect(run("config set classify local", {}, OAUTH)).toContain(
+      "CLAUDE_CODE_OAUTH_TOKEN was seen, but local classification ignores it",
+    );
     expect(promptIntent()).toBe("repair");
+  });
+
+  it.each([
+    "config set classify local",
+    "doctor",
+    "update",
+  ])("`%s` does not call a token that left the shell set", (command) => {
+    run("doctor", {}, OAUTH);
+    const out = run(command, LOCAL);
+    expect(out).toContain("CLAUDE_CODE_OAUTH_TOKEN was seen");
+    expect(out).not.toContain("is set");
+  });
+
+  it.each(["doctor", "update"])("`%s` shows a held back default as held back", (command) => {
+    run("doctor", {}, OAUTH);
+    expect(run(command, {})).toContain("Prompt classification: local (default, held back)");
   });
 
   const KEY = { ANTHROPIC_API_KEY: "sk-key-secret" };
   const SKIPPED = "so prompts record unclassified";
   const IGNORED = "local classification ignores it";
+
+  const HELD = "local (default, held back)";
 
   describe.each(["doctor", "update"])("%s", (command) => {
     it.each([
@@ -144,6 +164,7 @@ describe.skipIf(process.platform === "win32")("classify state outside the hook",
 
     it("says default classification is held back by a session key", () => {
       const out = run(command, {}, KEY);
+      expect(out).toContain(`Prompt classification: ${HELD}`);
       expect(out).toContain("ANTHROPIC_API_KEY is set");
       expect(out).toContain(SKIPPED);
       expect(out).not.toContain("secret");

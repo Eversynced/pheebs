@@ -11,7 +11,7 @@ import {
 } from "../backend-config.js";
 import { stripOtelConfigs } from "../otel-cleanup.js";
 import { removeOutbox } from "../outbox.js";
-import { rememberShellAuth } from "../shell-auth.js";
+import { rememberedShellAuth, rememberShellAuth } from "../shell-auth.js";
 import {
   clearStoredToken,
   optOutStatus,
@@ -160,7 +160,7 @@ async function runSet(key: string | undefined, value: string | undefined): Promi
       console.log("pheebs: could not run `claude` here, so prompts will record unclassified.");
     }
     const { otherAuthWarning } = await import("../classify-status.js");
-    const warning = otherAuthWarning(alternateAuthSources(), true);
+    const warning = otherAuthWarning(alternateAuthSources(), true, rememberedShellAuth());
     if (warning) console.log(warning);
     if (revoked) {
       console.log(

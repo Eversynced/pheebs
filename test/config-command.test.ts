@@ -38,6 +38,11 @@ vi.mock("../src/classify-local.js", () => ({
   alternateAuthSources: () => alternateAuthSourcesMock(),
 }));
 
+vi.mock("../src/shell-auth.js", () => ({
+  rememberShellAuth: () => [],
+  rememberedShellAuth: () => [],
+}));
+
 const removeOutboxMock = vi.fn(() => true);
 vi.mock("../src/outbox.js", () => ({ removeOutbox: () => removeOutboxMock() }));
 
