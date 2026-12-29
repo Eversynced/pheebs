@@ -14,6 +14,7 @@ import {
 import { claudeConfigDir, resolveSettingsPath } from "./commands/path.js";
 import { RECURSION_GUARD_ENV } from "./hooks/types.js";
 import { PHEEBS_OTEL_KEYS } from "./otel.js";
+import { HOOK_HIDDEN_AUTH_KEYS, rememberedShellAuth } from "./shell-auth.js";
 import { previousAssistantText } from "./transcript-context.js";
 
 /** One classification verdict. */
@@ -189,7 +190,7 @@ function readAuthSettings(path: () => string): AuthSettings {
 // The credentials a session may authenticate with that the child never uses, by name only: a
 // developer whose sessions run on a company key would otherwise have work prompts classified on
 // a personal `/login` without knowing. The settings `env` counts because the session exports it.
-// Runs on the prompt hook, so it only reads three small files and never throws.
+// Runs on the prompt hook, so it only reads a few small files and never throws.
 export function alternateAuthSources(): string[] {
   const projectDir = () => join(process.env.CLAUDE_PROJECT_DIR || process.cwd(), ".claude");
   const settings = [
@@ -197,8 +198,10 @@ export function alternateAuthSources(): string[] {
     () => join(projectDir(), "settings.json"),
     () => join(projectDir(), "settings.local.json"),
   ].map(readAuthSettings);
-  const found = AUTH_KEYS.filter(
-    (key) => process.env[key] || settings.some((file) => file.env?.[key]),
+  const remembered = rememberedShellAuth();
+  const found = [...AUTH_KEYS, ...HOOK_HIDDEN_AUTH_KEYS].filter(
+    (key) =>
+      process.env[key] || remembered.includes(key) || settings.some((file) => file.env?.[key]),
   );
   return [...found, ...HELPER_KEYS.filter((key) => settings.some((file) => file[key]))];
 }

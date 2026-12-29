@@ -34,7 +34,8 @@ message, which can contain code or file paths, go through your own `claude -p` t
 provider or gateway your Claude Code is configured to use (Anthropic by default). Only the label is
 stored, and `pheebs config set classify off` stops it. If your session may use an API key, auth
 token or `apiKeyHelper` that the classifier would not, nothing is sent until you choose
-`pheebs config set classify local`.
+`pheebs config set classify local`. A `claude setup-token` login exported in your shell is
+[only partly detected](./PRIVACY.md#prompt-classification-the-one-exception).
 
 ### Two setups
 

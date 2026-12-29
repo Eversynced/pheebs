@@ -1,5 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -10,6 +18,11 @@ import { cliPath, withPath } from "./hook-runner.js";
 const FAKE_NPM = `#!/bin/sh
 [ "$1" = view ] && echo "$FAKE_LATEST"
 exit 0
+`;
+
+const FAKE_CLAUDE = `#!/bin/sh
+cat > /dev/null
+echo '{"type":"result","structured_output":{"label":"repair"}}'
 `;
 
 const LOCAL = { classify: false, classifyLocally: true };
@@ -24,24 +37,81 @@ describe.skipIf(process.platform === "win32")("classify state outside the hook",
     mkdirSync(join(home, ".claude"));
     writeFileSync(join(home, "bin", "npm"), FAKE_NPM);
     chmodSync(join(home, "bin", "npm"), 0o755);
+    writeFileSync(join(home, "bin", "claude"), FAKE_CLAUDE);
+    chmodSync(join(home, "bin", "claude"), 0o755);
   });
 
   afterEach(() => rmSync(home, { recursive: true, force: true }));
 
-  function run(command: string, config: object, extraEnv: NodeJS.ProcessEnv = {}): string {
-    writeFileSync(join(home, ".pheebs", "config.json"), JSON.stringify(config));
-    const env = withPath(
+  function childEnv(extraEnv: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+    return withPath(
       { ...process.env, HOME: home, USERPROFILE: home, FAKE_LATEST: "0.0.1", ...extraEnv },
       `${join(home, "bin")}${delimiter}${process.env.PATH}`,
     );
-    const { stdout } = spawnSync(process.execPath, [cliPath, command], {
+  }
+
+  function run(command: string, config: object, extraEnv: NodeJS.ProcessEnv = {}): string {
+    writeFileSync(join(home, ".pheebs", "config.json"), JSON.stringify(config));
+    const { stdout } = spawnSync(process.execPath, [cliPath, ...command.split(" ")], {
       cwd: home,
       encoding: "utf-8",
-      env,
+      env: childEnv(extraEnv),
     });
     // The prompt library wraps long lines behind a gutter.
     return stdout.replace(/[\s│]+/g, " ");
   }
+
+  /** The label a prompt gets from a hook, which never has the shell's OAuth token. */
+  function promptIntent(): string {
+    const logs = mkdtempSync(join(home, "logs-"));
+    spawnSync(process.execPath, [cliPath, "hook", "prompt_submitted"], {
+      cwd: home,
+      input: JSON.stringify({ session_id: "s1", prompt: "fix it" }),
+      env: childEnv({ PHEEBS_LOG_PATH: logs, CLAUDECODE: "1" }),
+    });
+    const [file] = readdirSync(logs);
+    return JSON.parse(readFileSync(join(logs, file), "utf-8")).prompt_intent;
+  }
+
+  const OAUTH = { CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat-secret" };
+
+  it.each([
+    "doctor",
+    "init",
+    "update",
+    "config set auto-update off",
+  ])("`%s` records a shell token, so the hook holds back until a shell without it runs", (command) => {
+    expect(run(command, {}, OAUTH)).not.toContain("secret");
+    expect(promptIntent()).toBe("unclassified");
+
+    run(command, {});
+    expect(promptIntent()).toBe("repair");
+  });
+
+  it("records the token on an update that fails", () => {
+    run("update", {}, { ...OAUTH, FAKE_LATEST: "not a version" });
+    expect(promptIntent()).toBe("unclassified");
+  });
+
+  it("says so when the hook could not be told about the token", () => {
+    mkdirSync(join(home, ".pheebs", "alternate-auth.json", "in-the-way"), { recursive: true });
+    const out = run("doctor", {}, OAUTH);
+    expect(out).toContain("could not record CLAUDE_CODE_OAUTH_TOKEN");
+  });
+
+  it.each([
+    "doctor",
+    "init",
+  ])("records the token on `%s` while classification is off", (command) => {
+    run(command, { classify: false }, OAUTH);
+    writeFileSync(join(home, ".pheebs", "config.json"), "{}");
+    expect(promptIntent()).toBe("unclassified");
+  });
+
+  it("classifies with a recorded token once local is chosen", () => {
+    expect(run("config set classify local", {}, OAUTH)).toContain("CLAUDE_CODE_OAUTH_TOKEN is set");
+    expect(promptIntent()).toBe("repair");
+  });
 
   const KEY = { ANTHROPIC_API_KEY: "sk-key-secret" };
   const SKIPPED = "so prompts record unclassified";

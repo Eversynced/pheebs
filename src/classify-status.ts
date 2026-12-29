@@ -1,5 +1,6 @@
 import { classifyMode, localChosen } from "./backend-config.js";
 import { alternateAuthSources } from "./classify-local.js";
+import { rememberShellAuth } from "./shell-auth.js";
 
 export function otherAuthWarning(found: string[], chosen: boolean): string | undefined {
   if (found.length === 0) return undefined;
@@ -12,12 +13,21 @@ export function otherAuthWarning(found: string[], chosen: boolean): string | und
     : `pheebs: ${names} ${verb} set and you have not chosen local classification, so prompts record unclassified. \`pheebs config set classify local\` sends each prompt and the end of the agent's previous message through ${route}.`;
 }
 
-/** What a developer is told about classification outside the hook. */
+/**
+ * What a developer is told about classification outside the hook. Also the moment their shell is
+ * looked at on the hook's behalf, whatever the mode, so switching classification on later holds.
+ */
 export function classificationStatus(): { state: string; warning?: string } {
+  const unrecorded = rememberShellAuth();
   if (classifyMode() === "off") return { state: "Prompt classification: off" };
   const chosen = localChosen();
-  return {
-    state: `Prompt classification: local (${chosen ? "set by you" : "default"})`,
-    warning: otherAuthWarning(alternateAuthSources(), chosen),
-  };
+  const state = `Prompt classification: local (${chosen ? "set by you" : "default"})`;
+  // The hold-back the other warning promises would not happen.
+  if (!chosen && unrecorded.length > 0) {
+    return {
+      state,
+      warning: `pheebs: could not record ${unrecorded.join(", ")} in ~/.pheebs/, so the prompt hook cannot see it and prompts are classified on your \`claude /login\` account. Fix that folder's permissions, or run \`pheebs config set classify off\`.`,
+    };
+  }
+  return { state, warning: otherAuthWarning(alternateAuthSources(), chosen) };
 }

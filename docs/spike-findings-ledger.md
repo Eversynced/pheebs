@@ -510,3 +510,14 @@ privacy line.
 - **Impact:** MCP T2 moved 🟠 → 🟡 for Cursor, and the T2 evidence path is now the same
   `mcp_server_name` field on all three tools. "Across task types" still needs task
   semantics we don't capture, so the cell stays capped at 🟡.
+
+### 2026-12-29: hooks never see `CLAUDE_CODE_OAUTH_TOKEN` [Status: CONFIRMED]
+
+- **Tool(s):** claude_code (2.1.358, headless `claude -p`)
+- **Hook / event:** `UserPromptSubmit` environment
+- **Claim (doc/assumption):** a hook inherits the credentials exported in the shell.
+- **Finding:** `ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` are inherited. `CLAUDE_CODE_OAUTH_TOKEN`
+  is removed. `CLAUDECODE=1` is set for the hook and its child processes.
+- **Method:** a hook that writes whether each name is set, run with fake values and an unreachable
+  API address. Interactive sessions were not checked.
+- **Impact:** a command run in the shell records that the token is exported, for the hook to read.

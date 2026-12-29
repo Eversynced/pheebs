@@ -115,9 +115,9 @@ const CLASSIFY_NOTICE =
   "pheebs: each prompt, with the end of the agent's previous message, is classified by your own `claude -p`; only the label is stored. Turn it off with `pheebs config set classify off`.";
 
 async function announceClassification(print: (message: string) => void): Promise<void> {
-  if (classifyMode() === "off") return;
   const { classificationStatus } = await import("../classify-status.js");
   const { warning } = classificationStatus();
+  if (classifyMode() === "off") return;
   // With a default held back by the warning, the notice would claim prompts are classified.
   if (!warning || localChosen()) print(CLASSIFY_NOTICE);
   if (warning) print(warning);

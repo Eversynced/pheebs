@@ -1,6 +1,7 @@
 import { execFileSync, execSync } from "node:child_process";
 import { intro, log, outro, spinner } from "@clack/prompts";
 import { classificationStatus } from "../classify-status.js";
+import { rememberShellAuth } from "../shell-auth.js";
 import { PHEEBS_VERSION } from "../version.js";
 import { systemExe } from "../windows.js";
 
@@ -69,6 +70,8 @@ function reportClassification(): void {
 }
 
 export async function runUpdate(): Promise<void> {
+  // Ahead of every way out, so a failed update still tells the hook about this shell.
+  rememberShellAuth();
   intro("pheebs update");
 
   const current = PHEEBS_VERSION;

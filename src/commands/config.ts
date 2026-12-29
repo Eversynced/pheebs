@@ -11,6 +11,7 @@ import {
 } from "../backend-config.js";
 import { stripOtelConfigs } from "../otel-cleanup.js";
 import { removeOutbox } from "../outbox.js";
+import { rememberShellAuth } from "../shell-auth.js";
 import {
   clearStoredToken,
   optOutStatus,
@@ -112,6 +113,8 @@ async function runSet(key: string | undefined, value: string | undefined): Promi
     console.error(`Usage: pheebs config set ${key ?? "<key>"} <value>`);
     process.exit(1);
   }
+
+  rememberShellAuth();
 
   if (key === "token") {
     if (!/^pheebs_.+/.test(value)) {

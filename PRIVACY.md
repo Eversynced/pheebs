@@ -12,7 +12,8 @@ Three facts up front, because they determine everything else:
    default), and only a one-word label is stored. Turn it off with `pheebs config set classify off`.
    The exception: where your session may authenticate with an API key, auth token or
    `apiKeyHelper` that the classifier does not use, nothing is sent unless you choose local
-   classification yourself.
+   classification yourself. A `claude setup-token` login exported in your shell is
+   [only partly detected](#prompt-classification-the-one-exception).
    See [Prompt classification](#prompt-classification-the-one-exception).
 
    No backend endpoint ships with the client (`DEFAULT_BASE_URL` is the empty string in
@@ -34,7 +35,7 @@ Which of these you run decides what is written and what is sent. The first is th
 
 | Setup | Written on your machine | Sent off it |
 |---|---|---|
-| **Local only** (no backend endpoint; `pheebs insights --local` reads the log) | The event log in `~/.pheebs/logs/`, your settings in `~/.pheebs/config.json`, the paths `pheebs init` wrote in `~/.pheebs/installs.json`, small state files (a developer-handle cache and, if you opt in to self-update, an update-check timestamp), a record per session and one read-state file in `~/.pheebs/sessions/`, and the token counts `pheebs insights` reads from finished sessions' transcripts (integers and a model id, as rows in the log). | Nothing to Pheebs. Prompts go to your own model provider for classification unless you switch it off, and the update check runs if you opt in (see above). |
+| **Local only** (no backend endpoint; `pheebs insights --local` reads the log) | The event log in `~/.pheebs/logs/`, your settings in `~/.pheebs/config.json`, the name of a shell token the hook cannot see in `~/.pheebs/alternate-auth.json`, the paths `pheebs init` wrote in `~/.pheebs/installs.json`, small state files (a developer-handle cache and, if you opt in to self-update, an update-check timestamp), a record per session and one read-state file in `~/.pheebs/sessions/`, and the token counts `pheebs insights` reads from finished sessions' transcripts (integers and a model id, as rows in the log). | Nothing to Pheebs. Prompts go to your own model provider for classification unless you switch it off, and the update check runs if you opt in (see above). |
 | **Local plus backend** (endpoint and token set) | Everything above (with a backend, the background process writes the token rows to the log as it queues them), plus the send queue in `~/.pheebs/outbox/` and your token in `~/.pheebs/.token`. | Each event's envelope and tags (see [The envelope](#the-envelope)) in batches, the token counts as `session_token_usage` events, a token check at session start (about every 12 hours, sooner after an unanswered check), when you set the token and when you run `pheebs config set classify local`, and the `pheebs insights` request. No prompt text to the backend; prompts still go to your model provider for classification unless it is off. |
 
 A token stored without an endpoint is kept in `~/.pheebs/.token` and never used. An endpoint without a token writes and sends the same as the first row: the log only, no send queue and no request to the endpoint. Only `pheebs insights` differs: it stops with an error asking for a token, and `pheebs insights --local` still reads the log. Prompt classification works the same in both setups, and the Pheebs backend never gets the prompt.
@@ -191,13 +192,22 @@ An `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` in the environment is removed f
 because headless Claude Code would use it even where you declined it, and the child does not load
 an `apiKeyHelper`. So the child may reach a different account than your session, such as a
 personal `/login` beside a company key. While classification is only on by default, Pheebs looks
-for those three and for the AWS and GCP credential commands, in the environment and in your user,
-project and local settings files, and if it finds one it
+for those three, a `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`) and the AWS and GCP
+credential commands, in the environment and in your user, project and local settings files, and if it finds one it
 records `prompt_intent: "unclassified"` and runs nothing. `pheebs config set classify local` is
 your choice to classify anyway, on the account stored by `/login`. `pheebs doctor` and
 `pheebs update` print the state and that warning, reading the project settings of the directory
 you run them in, and `pheebs init` prints the warning. A helper passed only through
-`claude --settings` is in none of those files and is not seen. An opted-out token gets
+`claude --settings` is in none of those files and is not seen.
+
+Claude Code removes `CLAUDE_CODE_OAUTH_TOKEN` from what hooks can see. So `pheebs init`, `doctor`,
+`update` and `config set` look for it in your shell and record its name, never its value, in
+`~/.pheebs/alternate-auth.json` (owner-only), which the hook reads. A later run of one of them from
+a shell without it, outside Claude Code, removes the record. **Not caught:** a token exported in
+your shell when none of those commands has run since, or when the latest of them ran from a shell
+without it, such as a second terminal or a scheduled job. The default then classifies on the
+`/login` account, so run `pheebs doctor` from the shell that exports it, not from inside Claude
+Code, or turn classification off. An opted-out token gets
 `prompt_intent: "unclassified"` and nothing is run
 ([`src/classify-local.ts`](./src/classify-local.ts)).
 
