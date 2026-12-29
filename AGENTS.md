@@ -8,7 +8,8 @@ Pheebs captures how developers interact with AI coding agents. It registers hook
 in Claude Code, turns each hook payload into a generic event,
 writes it to a local JSONL log, and optionally sends it to a backend the user
 configures. It ships local-only: `DEFAULT_BASE_URL` is the empty string, so an
-install that is never pointed at a backend sends nothing.
+install that is never pointed at a backend sends no event. Prompt classification
+is the one thing that leaves the machine by default (invariant 1).
 
 The pipeline, the event envelope, and the contract are described in
 [`docs/architecture.md`](./docs/architecture.md). Read it before changing what
@@ -37,16 +38,17 @@ change.
    user-configured sink.** Raw payloads, shell command strings, tool responses,
    diffs, and file paths may be read in-process to derive a small tag or an
    integer, then must be discarded. The single exception is prompt
-   classification, and it is gated on the tenant's stored `prompt_collection`
-   consent, sends the prompt to the configured backend only, and stores the
-   returned label rather than the text. Its local mode (`classify local`) sends
-   the prompt, and the last 600 characters of the agent's previous message text,
-   nowhere but the developer's own configured model provider or gateway (on Anthropic, the
-   account stored with `claude /login`), so it skips `prompt_collection` but still honors the developer's opt-out. That
-   is the session's own account unless the session authenticates some other way
-   (an env key or an `apiKeyHelper`, which the child does not use), and
-   `config set classify local` warns when it finds one. It runs on Claude Code
-   prompts only.
+   classification, on by default and switched off with `config set classify off`.
+   It sends the prompt, and the last 600 characters of the agent's previous
+   message text, nowhere but the developer's own configured model provider or
+   gateway (on Anthropic, the account stored with `claude /login`) through a
+   headless `claude -p`, and stores the returned label rather than the text. No
+   Pheebs backend receives either. It needs no backend or token, but honors the
+   developer's opt-out. The account is the session's own unless the session
+   authenticates some other way (an env key or an `apiKeyHelper`, which the child
+   does not use). Where one is set, classification that is only on by default runs
+   nothing; only `config set classify local` sends then, and it warns. It runs on
+   Claude Code prompts only.
 
    Paths the client wrote to itself are not session content and are covered
    separately: `~/.pheebs/installs.json` records the agent config files `init`
@@ -138,14 +140,15 @@ so run `npm run build` before the CLI tests mean anything.
 | `src/otel.ts`, `src/otel-cleanup.ts` | Removal only: the OTel env an older `init` wrote into Claude Code's settings, found through the registry plus the derived paths. Runs at a session start, on `init`, `uninstall`, and a change to the endpoint or token. Delete both once no supported client version can have written it. `--no-otel` is an accepted no-op. |
 | `src/backend-config.ts` | `~/.pheebs/config.json`. `hasBackend()` is the gate every network path checks. |
 | `src/installs.ts` | `~/.pheebs/installs.json`, the paths `init` wrote. Project-local is the default scope, so the hooks live in a file per repo and nothing else knows where those are. Local only, never part of an event. |
-| `src/transport.ts`, `src/transports/http.ts` | The one seam for backend calls. Ingest queues to the outbox and starts a detached flusher, never touching the network on the hook path; classify is a bounded blocking call. |
+| `src/transport.ts`, `src/transports/http.ts` | The one seam for backend calls. Ingest queues to the outbox and starts a detached flusher, never touching the network on the hook path. |
 | `src/outbox.ts` | `~/.pheebs/outbox/`, the send queue: one file per event renamed into place, capped, scoped to the backend and token it was captured for, with a single-flusher lock. Holds only the stripped envelope. |
 | `src/flusher.ts` | `pheebs flush`. Batches to `/ingest/batch` with backoff on 429, 5xx, proxy timeouts and network errors; falls back to one `/ingest` per event on a backend without the batch route, never resending one that may have arrived. |
 | `src/event-id.ts` | The UUIDv7 `event_id` every event carries, so a backend can store a resend once. |
-| `src/token.ts` | Token at `~/.pheebs/.token` (owner-only: 0600, an ACL on Windows), validation, cached identity, `prompt_collection`, `opt_out` and `role`. A session start revalidates the token at most every 12 hours, bounded at 2 seconds: it runs after the event is written, resolves the id of a token stored offline, deletes a revoked one (and discards its send queue), retries an unanswered check after an hour, refreshes the role, and only ever narrows `prompt_collection` and `opt_out`, so a consent grant or an opt-in still waits for `config set token`. The cached role only decides whether `--help` mentions `--team`; the backend decides who is answered. |
-| `src/classify.ts` | Prompt classification, consent-gated, degrades to `prompt_intent: "unclassified"` sending no text. Picks the backend or the local classifier by `classify` mode. |
-| `src/classify-local.ts`, `src/codebook.ts` | `classify local`: a headless `claude -p` of the developer's own, with hooks, settings, MCP, transcripts and telemetry switched off in the child, and a pinned model. The codebook's hash is pinned to `CODEBOOK_VERSION`. |
-| `src/transcript-context.ts` | The end of the agent's previous message, read from a bounded tail of the transcript for `classify local`. Never persisted or logged. |
+| `src/token.ts` | Token at `~/.pheebs/.token` (owner-only: 0600, an ACL on Windows), validation, cached identity, `opt_out` and `role`. A session start revalidates the token at most every 12 hours, bounded at 2 seconds: it runs after the event is written, resolves the id of a token stored offline, deletes a revoked one (and discards its send queue), retries an unanswered check after an hour, refreshes the role, and only ever narrows `opt_out`, so an opt-in still waits for `config set token`. The cached role only decides whether `--help` mentions `--team`; the backend decides who is answered. |
+| `src/classify.ts` | Prompt classification: on unless `classify` is `off`, skipped for an opted-out developer, degrades to `prompt_intent: "unclassified"`. |
+| `src/classify-local.ts`, `src/codebook.ts` | The classifier: a headless `claude -p` of the developer's own, with hooks, settings, MCP, transcripts and telemetry switched off in the child, and a pinned model. The codebook's hash is pinned to `CODEBOOK_VERSION`. |
+| `src/shell-auth.ts` | The names of shell credentials Claude Code strips from hooks, recorded in `~/.pheebs/alternate-auth.json` by commands run in the shell and read by the prompt hook. Names only, and never removed once recorded. |
+| `src/transcript-context.ts` | The end of the agent's previous message, read from a bounded tail of the transcript for classification. Never persisted or logged. |
 | `src/insights.ts` | `fetchInsights(days)` and `fetchTeamInsights(days)`, the two `GET`s in the contract. Redirects are manual, because a followed one would draw a report from a host the developer never configured, and the body is capped at 4 MB, because the 10s abort does not bound a fast link. Every failure returns a printable message. |
 | `src/insights-normalize.ts` | The single boundary against an untrusted `/insights` response: shape guards, range checks, own-property lookups, control, ANSI and bidi stripping, bounded rows and string lengths. Also escapes the raw body for `--json`. |
 | `src/insights-render.ts` | The report as pure functions over a normalized `Report`, guarding nothing itself. Sparklines, gauges and aligned tables per [`docs/ai-proficiency-model.md`](./docs/ai-proficiency-model.md). An unavailable section prints one reason line, never a zero; a trend under two points gets no chart; block glyphs fall back to ASCII. Emits no colour, so the output is identical piped, in CI, and to a reader who cannot distinguish red from green. |

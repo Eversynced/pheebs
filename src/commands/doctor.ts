@@ -230,7 +230,7 @@ function reportIdentity(): void {
 function checkBackend(): boolean {
   if (!hasBackend()) {
     log.info(
-      "Backend endpoint: not set — pheebs is local-only; events are written to ~/.pheebs/logs/ and nothing is sent",
+      "Backend endpoint: not set, pheebs is local-only; events are written to ~/.pheebs/logs/ and none is sent",
     );
   } else {
     log.info(`Backend endpoint: ${baseUrl()} (config)`);
@@ -254,6 +254,13 @@ function checkBackend(): boolean {
     return false;
   }
   return true;
+}
+
+async function reportClassification(): Promise<void> {
+  const { classificationStatus } = await import("../classify-status.js");
+  const { state, warning } = classificationStatus();
+  log.info(state);
+  if (warning) log.warn(warning);
 }
 
 function ago(ms: number): string {
@@ -343,6 +350,7 @@ export async function runDoctor(options?: { scope?: DoctorScope }): Promise<void
 
   reportIdentity();
   const backendOk = checkBackend();
+  await reportClassification();
   checkVersion();
   reportStatus();
 

@@ -374,6 +374,24 @@ describe("init and doctor scope", () => {
     expect(existsSync(join(home, ".claude", "settings.json"))).toBe(false);
   });
 
+  it("says where prompts go at install, unless classification is off", () => {
+    expect(runScoped("init", "--no-otel").stdout).toContain("your own `claude -p`");
+    runScoped("config", "set", "classify", "off");
+    expect(runScoped("init", "--no-otel").stdout).not.toContain("claude -p");
+  });
+
+  it("holds default classification back at install when a key helper is set", () => {
+    writeFileSync(
+      join(home, ".claude", "settings.json"),
+      JSON.stringify({ apiKeyHelper: "/opt/helper-secret.sh" }),
+    );
+    const { stdout } = runScoped("init", "--no-otel");
+
+    expect(stdout).toContain("apiKeyHelper is set");
+    expect(stdout).toContain("prompts record unclassified");
+    expect(stdout).not.toContain("secret");
+  });
+
   it("writes user-level settings with --global", () => {
     const result = runScoped("init", "--global", "--no-otel");
 

@@ -167,15 +167,6 @@ describe("validateToken", () => {
     expect(headers.Authorization).toBeUndefined();
   });
 
-  it("surfaces the tenant prompt_collection gate", async () => {
-    stubFetch(
-      new Response(JSON.stringify({ id: "i", allowed: true, prompt_collection: true }), {
-        status: 200,
-      }),
-    );
-    expect(await validateToken("pheebs_x")).toMatchObject({ prompt_collection: true });
-  });
-
   it("maps a 4xx to an unknown rejection", async () => {
     stubFetch(new Response(null, { status: 401 }));
     expect(await validateToken("pheebs_x")).toEqual({
@@ -197,7 +188,7 @@ describe("validateToken", () => {
 });
 
 describe("setToken", () => {
-  it("stores id, developer, tenant and prompt_collection and reports 'set' on success", async () => {
+  it("stores id, developer and tenant, ignores a served prompt_collection, and reports 'set' on success", async () => {
     stubFetch(
       new Response(
         JSON.stringify({
@@ -217,9 +208,9 @@ describe("setToken", () => {
       id: "tok-9",
       developer: "octocat",
       tenant: "acme",
-      prompt_collection: true,
       opt_out: false,
     });
+    expect(writeFileSyncMock.mock.calls[0][1]).not.toContain("prompt_collection");
   });
 
   it("caches the opt-out on an opted-out token", async () => {
@@ -356,28 +347,18 @@ describe("revalidateStoredTokenIfStale", () => {
     expect(JSON.parse(writeFileSyncMock.mock.calls[0][1] as string).id).toBe("tok-1");
   });
 
-  it("revokes prompt consent but never grants it", async () => {
-    for (const [cached, served, expected] of [
-      [true, false, false],
-      [false, true, false],
-      [undefined, true, false],
-      [true, true, true],
-    ] as const) {
-      writeFileSyncMock.mockReset();
-      storeReturns({
-        token: "pheebs_x",
-        id: "tok-1",
-        prompt_collection: cached,
-        last_validated_at: "2000-01-01T00:00:00.000Z",
-      });
-      stubFetch(
-        new Response(JSON.stringify({ id: "tok-1", allowed: true, prompt_collection: served })),
-      );
-      await revalidateStoredTokenIfStale();
-      expect(JSON.parse(writeFileSyncMock.mock.calls[0][1] as string).prompt_collection).toBe(
-        expected,
-      );
-    }
+  it("neither keeps a cached prompt_collection nor takes a served one", async () => {
+    storeReturns({
+      token: "pheebs_x",
+      id: "tok-1",
+      prompt_collection: true,
+      last_validated_at: "2000-01-01T00:00:00.000Z",
+    });
+    stubFetch(
+      new Response(JSON.stringify({ id: "tok-1", allowed: true, prompt_collection: true })),
+    );
+    await revalidateStoredTokenIfStale();
+    expect(writeFileSyncMock.mock.calls[0][1]).not.toContain("prompt_collection");
   });
 
   it("lets an opt-out reach the machine but makes an opt-in wait", async () => {
@@ -495,17 +476,11 @@ describe("revalidateStoredTokenIfStale", () => {
     storeReturns({
       token: "pheebs_x",
       id: "tok-1",
-      prompt_collection: false,
       last_validated_at: new Date().toISOString(),
     });
-    stubFetch(
-      new Response(
-        JSON.stringify({ id: "tok-1", allowed: true, prompt_collection: true, opt_out: true }),
-      ),
-    );
+    stubFetch(new Response(JSON.stringify({ id: "tok-1", allowed: true, opt_out: true })));
     await revalidateStoredTokenIfStale({ force: true });
     expect(JSON.parse(writeFileSyncMock.mock.calls[0][1] as string)).toMatchObject({
-      prompt_collection: false,
       opt_out: true,
     });
   });
@@ -605,7 +580,6 @@ describe("revalidateStoredTokenIfStale", () => {
     storeReturns({
       token: "pheebs_x",
       id: "tok-1",
-      prompt_collection: true,
       last_validated_at: "2000-01-01T00:00:00.000Z",
     });
     stubFetch(new Response(JSON.stringify({ allowed: false, reason: "unknown" })));

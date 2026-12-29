@@ -412,9 +412,8 @@ export async function handleHookEvent(
 
   const submittedAt = new Date().toISOString();
 
-  // On a prompt, enrich the event with a classified intent. classifyPrompt sends prompt text only
-  // where its mode's gate allows; it degrades rather than throws, and is bounded by the remote
-  // timeout, or the longer local one under `classify local`.
+  // On a prompt, enrich the event with a classified intent. classifyPrompt degrades rather than
+  // throws, and is bounded by the local classifier's deadline.
   if (eventName === EVENTS.PromptSubmitted && typeof payload.prompt === "string") {
     const classified = await classifyPrompt(payload.prompt, tool, readTranscriptPath(payload));
     if (classified) Object.assign(extra, classified);

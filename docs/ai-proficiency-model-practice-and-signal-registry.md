@@ -343,12 +343,10 @@ the fit gap, in the engineer and team views and priced from `model_fit` in the
 own; prices never enter the model. The full definition is under
 [How model fit is judged](#how-model-fit-is-judged) below.
 
-The one capture-side piece is prompt classification: the client sends the prompt to the backend
-`/classify-prompt` proxy when the tenant has consented, and stores the returned label. Under
-`classify local` it labels Claude Code prompts itself, through the developer's own `claude -p`,
-without the backend and without `prompt_collection`; those labels carry a `classifier_version` that
-starts `claude-code:`, so a consumer can tell the two apart and gate each. The prompt text is never
-persisted by the client.
+The one capture-side piece is prompt classification: the client labels Claude Code prompts itself,
+through the developer's own `claude -p`, and stores the returned label. Those labels carry a
+`classifier_version` that starts `claude-code:`, so a consumer can gate them apart from labels an
+older client's backend classifier wrote. The prompt text is never persisted by the client.
 
 ### How prompt intent is judged
 
@@ -398,7 +396,7 @@ is `approval` with the flag true.
   headline is the share of AI-edited lines that landed in flagged sessions, weighted by
   `lines_changed`, with the plain session share as a secondary.
 
-When prompt classification is disabled prompt intents are set as `unclassified`.
+When prompt classification is disabled the prompt event carries no `prompt_intent`.
 
 The classifier is revised: its prompt, its model, its execution backend, the class set, or the
 flag definition. So `classifier_version` goes along with every label.

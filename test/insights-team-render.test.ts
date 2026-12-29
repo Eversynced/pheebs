@@ -158,7 +158,7 @@ describe("renderTeamInsights: views that are off", () => {
     expect(out).toContain("Adoption funnel: not enough sessions yet to say anything");
     expect(out).toContain("Practice heatmap: not enough sessions yet to say anything");
     expect(out).toContain("Team stats: not enough sessions yet to say anything");
-    expect(out).toContain("Judgement signals: off for your tenant");
+    expect(out).toContain("Judgement signals: off: your tenant or you");
   });
 
   it("never renders an unavailable view as zeros", () => {

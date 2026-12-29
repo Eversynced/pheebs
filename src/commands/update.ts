@@ -1,5 +1,7 @@
 import { execFileSync, execSync } from "node:child_process";
 import { intro, log, outro, spinner } from "@clack/prompts";
+import { classificationStatus } from "../classify-status.js";
+import { rememberShellAuth } from "../shell-auth.js";
 import { PHEEBS_VERSION } from "../version.js";
 import { systemExe } from "../windows.js";
 
@@ -60,7 +62,16 @@ export function isNewer(latest: string, current: string): boolean {
   return latest.includes("-") === false && current.includes("-");
 }
 
+// Imported with this module, not on demand: by the time it runs the install has replaced the files.
+function reportClassification(): void {
+  const { state, warning } = classificationStatus();
+  log.info(state);
+  if (warning) log.warn(warning);
+}
+
 export async function runUpdate(): Promise<void> {
+  // Ahead of every way out, so a failed update still tells the hook about this shell.
+  rememberShellAuth();
   intro("pheebs update");
 
   const current = PHEEBS_VERSION;
@@ -80,6 +91,7 @@ export async function runUpdate(): Promise<void> {
   if (!isNewer(latest, current)) {
     s.stop("Already up to date");
     log.success(`v${current} is current (registry has v${latest}).`);
+    reportClassification();
     outro("✓ nothing to do");
     return;
   }
@@ -100,5 +112,6 @@ export async function runUpdate(): Promise<void> {
     process.exit(1);
   }
 
+  reportClassification();
   outro(`✓ updated to v${latest}`);
 }

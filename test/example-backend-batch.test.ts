@@ -108,7 +108,7 @@ describe("example backend /ingest/batch", () => {
 
   it("keeps one token from claiming another's ids", async () => {
     await postBatch([envelope(ID_A)]);
-    const other = await postBatch([envelope(ID_A)], "pheebs_local_consented");
+    const other = await postBatch([envelope(ID_A)], "pheebs_local_2");
     expect(await other.json()).toMatchObject({ accepted: 1, duplicates: 0 });
   });
 

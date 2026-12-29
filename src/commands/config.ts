@@ -11,6 +11,7 @@ import {
 } from "../backend-config.js";
 import { stripOtelConfigs } from "../otel-cleanup.js";
 import { removeOutbox } from "../outbox.js";
+import { rememberedShellAuth, rememberShellAuth } from "../shell-auth.js";
 import {
   clearStoredToken,
   optOutStatus,
@@ -31,7 +32,8 @@ Commands:
 Keys:
   base-url             Backend endpoint URL
   auto-update          Background self-update: on | off
-  classify             Classify prompt intent: on (backend) | off | local (Claude Code)
+  classify             Classify prompt intent through your own \`claude -p\`: local (default) | off
+                       ("on" means local)
   token                Your Pheebs API token (validated on set)`;
 
 export async function runConfig(args: string[]): Promise<void> {
@@ -112,6 +114,8 @@ async function runSet(key: string | undefined, value: string | undefined): Promi
     process.exit(1);
   }
 
+  rememberShellAuth();
+
   if (key === "token") {
     if (!/^pheebs_.+/.test(value)) {
       console.error("pheebs: that does not look like a Pheebs token (expected pheebs_<value>).");
@@ -139,13 +143,13 @@ async function runSet(key: string | undefined, value: string | undefined): Promi
     return;
   }
 
-  if (key === "classify" && value === "local") {
+  if (key === "classify" && (value === "local" || parseBool(value) === true)) {
     updateConfig(classifyModeFields("local"));
     // Imported here so other `config` commands never load the spawn path and the codebook.
     const { alternateAuthSources, canRunClaude } = await import("../classify-local.js");
     // The opt-out gates local mode, and a token stored before it was cached carries none, so ask
     // the backend now rather than classify an opted-out developer until the revalidation TTL.
-    // The narrowing revalidation, not setToken: switching modes must never widen consent.
+    // Revalidation, not setToken: switching modes must never clear a cached opt-out.
     const [revoked, claudeRuns] = await Promise.all([
       revalidateStoredTokenIfStale({ force: true }),
       canRunClaude(),
@@ -155,14 +159,9 @@ async function runSet(key: string | undefined, value: string | undefined): Promi
     if (!claudeRuns) {
       console.log("pheebs: could not run `claude` here, so prompts will record unclassified.");
     }
-    const otherAuth = alternateAuthSources();
-    if (otherAuth.length > 0) {
-      const [verb, pronoun] = otherAuth.length === 1 ? ["is", "it"] : ["are", "them"];
-      const names = `${otherAuth.slice(0, -1).join(", ")}${otherAuth.length > 1 ? " and " : ""}${otherAuth.at(-1)}`;
-      console.log(
-        `pheebs: ${names} ${verb} set, but local classification ignores ${pronoun}. Each prompt and the end of the agent's previous message go through your own \`claude -p\` to whatever model provider or gateway your Claude Code is configured to use (on Anthropic, the account stored by \`claude /login\`), which may not be the account your sessions use.`,
-      );
-    }
+    const { otherAuthWarning } = await import("../classify-status.js");
+    const warning = otherAuthWarning(alternateAuthSources(), true, rememberedShellAuth());
+    if (warning) console.log(warning);
     if (revoked) {
       console.log(
         "pheebs: the stored token was revoked and has been removed. Ask an admin for a new one.",
@@ -183,16 +182,23 @@ async function runSet(key: string | undefined, value: string | undefined): Promi
     return;
   }
 
-  if (key === "auto-update" || key === "classify") {
-    const on = parseBool(value);
-    if (on === undefined) {
-      const allowed = key === "classify" ? `"on", "off", or "local"` : `"on" or "off"`;
-      console.error(`pheebs: ${key} must be ${allowed}.`);
+  if (key === "classify") {
+    if (parseBool(value) !== false) {
+      console.error(`pheebs: classify must be "local" or "off".`);
       process.exit(1);
     }
-    updateConfig(
-      key === "auto-update" ? { autoUpdate: on } : classifyModeFields(on ? "on" : "off"),
-    );
+    updateConfig(classifyModeFields("off"));
+    console.log("pheebs: classify set to off");
+    return;
+  }
+
+  if (key === "auto-update") {
+    const on = parseBool(value);
+    if (on === undefined) {
+      console.error(`pheebs: ${key} must be "on" or "off".`);
+      process.exit(1);
+    }
+    updateConfig({ autoUpdate: on });
     console.log(`pheebs: ${key} set to ${on ? "on" : "off"}`);
     return;
   }

@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { baseUrl, classifyPromptUrl, hasBackend } from "../backend-config.js";
+import { baseUrl, hasBackend } from "../backend-config.js";
 import { EVENTS } from "../hooks/types.js";
 import type { LogEntry } from "../logger.js";
 import {
@@ -15,10 +15,7 @@ import {
   scopeKey,
 } from "../outbox.js";
 import { readStoredToken } from "../token.js";
-import type { ClassifyResult, RemoteTransport } from "../transport.js";
-
-// Classification is a blocking request/response, so it self-bounds below the backend's ~3s.
-const CLASSIFY_TIMEOUT_MS = 2500;
+import type { RemoteTransport } from "../transport.js";
 
 // Dropped when the backend rejects our token; `pheebs doctor` reads it to tell the
 // developer to re-set the token. The event itself is still kept in the local JSONL log.
@@ -96,59 +93,6 @@ export class HttpTransport implements RemoteTransport {
     } catch {
       // Belt-and-suspenders: send() must never throw into the hook (e.g. an unserializable
       // payload or an unwritable home). The event is already in the local JSONL log.
-    }
-  }
-
-  /**
-   * POST a prompt to the backend `/classify-prompt` proxy with the token; the proxy holds the model
-   * credential and enforces consent again server-side. Returns undefined on any gated or degraded
-   * path — no backend, no token, non-2xx, an `allowed:false` verdict, timeout, or any error — and
-   * the caller degrades to unclassified.
-   */
-  async classify(prompt: string): Promise<ClassifyResult | undefined> {
-    if (!hasBackend()) return undefined;
-
-    const stored = readStoredToken();
-    if (!stored?.token) return undefined;
-
-    try {
-      const res = await fetch(classifyPromptUrl(), {
-        method: "POST",
-        // The signal owns its own timer, so nothing is left to clear on the way out of a hook.
-        signal: AbortSignal.timeout(CLASSIFY_TIMEOUT_MS),
-        // A followed redirect would carry the prompt to a host the developer never configured.
-        redirect: "manual",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${stored.token}`,
-        },
-        body: JSON.stringify({ prompt }),
-      });
-      if (!res.ok) return undefined;
-
-      const data = (await res.json()) as {
-        allowed?: boolean;
-        result?: {
-          label?: string;
-          requests_verification?: boolean;
-          classifier_version?: string;
-          task_scope?: string;
-        };
-      };
-      if (!data.allowed || typeof data.result?.label !== "string") return undefined;
-
-      return {
-        label: data.result.label,
-        requests_verification: data.result.requests_verification,
-        classifier_version: data.result.classifier_version,
-        // Guarded like `label` above: a backend sending a number or null would otherwise put
-        // that value, typed as a string, into the JSONL row and the ingest body.
-        ...(typeof data.result.task_scope === "string"
-          ? { task_scope: data.result.task_scope }
-          : {}),
-      };
-    } catch {
-      return undefined;
     }
   }
 }

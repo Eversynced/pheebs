@@ -22,7 +22,7 @@ const {
   ensureConfig,
   ingestUrl,
   validateUrl,
-  classifyPromptUrl,
+  classifyModeFields,
 } = await import("../src/backend-config.js");
 
 function withConfig(config: object | null): void {
@@ -83,17 +83,29 @@ describe("autoUpdateEnabled / classifyMode", () => {
     expect(autoUpdateEnabled()).toBe(true);
   });
 
-  it("classify defaults to on, is off when set to false, and local only under classifyLocally", () => {
-    expect(classifyMode()).toBe("on");
-    withConfig({ classify: false });
-    expect(classifyMode()).toBe("off");
+  it("classify is local unless switched off, whatever an older client stored", () => {
+    existsSyncMock.mockReturnValue(false);
+    expect(classifyMode()).toBe("local");
+    withConfig({ classify: true });
+    expect(classifyMode()).toBe("local");
     withConfig({ classify: false, classifyLocally: true });
     expect(classifyMode()).toBe("local");
-    // What a client from before local mode leaves after its own `config set classify on`.
     withConfig({ classify: true, classifyLocally: true });
-    expect(classifyMode()).toBe("on");
-    withConfig({ classifyLocally: true });
-    expect(classifyMode()).toBe("on");
+    expect(classifyMode()).toBe("local");
+    withConfig({ classify: false });
+    expect(classifyMode()).toBe("off");
+  });
+
+  // A hook can read the file while `config set classify off` is writing it.
+  it("classify is off when the config file is there but unreadable", () => {
+    withConfig(null);
+    expect(classifyMode()).toBe("off");
+  });
+
+  // An older client reads anything but `classify: false` as send-to-backend.
+  it("stores local so that an older client sends nothing", () => {
+    expect(classifyModeFields("local")).toEqual({ classify: false, classifyLocally: true });
+    expect(classifyModeFields("off")).toEqual({ classify: false, classifyLocally: undefined });
   });
 });
 
@@ -102,7 +114,6 @@ describe("route builders", () => {
     withConfig({ baseUrl: "https://api.test" });
     expect(ingestUrl()).toBe("https://api.test/ingest");
     expect(validateUrl()).toBe("https://api.test/validate-token");
-    expect(classifyPromptUrl()).toBe("https://api.test/classify-prompt");
   });
 });
 

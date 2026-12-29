@@ -1,10 +1,11 @@
+import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { readJsonFile, writeJsonFile } from "./pheebs-store.js";
 
 // No endpoint ships. Pheebs runs local-only until a developer points it at a backend with
 // `pheebs config set base-url` / `pheebs init`, so an install that is never configured
-// cannot send anything anywhere. The empty string is the "no backend" value throughout;
+// sends no event anywhere. The empty string is the "no backend" value throughout;
 // `hasBackend()` is the check, never a truthiness test on a route helper.
 export const DEFAULT_BASE_URL = "";
 
@@ -15,13 +16,16 @@ const CONFIG_PATH = join(homedir(), ".pheebs", "config.json");
 export interface BackendConfig {
   baseUrl?: string;
   autoUpdate?: boolean;
+  // `false` with no `classifyLocally` is the only stored form of off.
   classify?: boolean;
-  // Stored beside `classify: false`, never as a value of it: a client from before local mode reads
-  // anything but `false` as on, so a downgrade would start sending prompts to the backend.
+  // Local is stored as this beside `classify: false`, never as a value of `classify`: an older
+  // client reads anything but `false` there as send-to-backend, so a downgrade would start sending
+  // prompts off the machine. The pair is also the only record that the developer chose local:
+  // nothing but `config set classify` writes it, so anything else that reads local is the default.
   classifyLocally?: boolean;
 }
 
-export type ClassifyMode = "on" | "off" | "local";
+export type ClassifyMode = "off" | "local";
 
 export function readConfig(): BackendConfig | undefined {
   return readJsonFile<BackendConfig>(CONFIG_PATH);
@@ -66,19 +70,22 @@ export function autoUpdateEnabled(): boolean {
 
 export function classifyMode(): ClassifyMode {
   const cfg = readConfig();
-  // Local only alongside `classify: false`, so an off or unset written by a client from before
-  // local mode, which touches only `classify`, is not overridden by a leftover flag.
-  if (cfg?.classify !== false) return "on";
-  return cfg.classifyLocally === true ? "local" : "off";
+  // Present but unreadable, as in a read that lands mid-write, could be hiding an `off`.
+  if (!cfg && existsSync(CONFIG_PATH)) return "off";
+  return cfg?.classify === false && cfg.classifyLocally !== true ? "off" : "local";
+}
+
+/** Whether the developer asked for local, as opposed to getting it by default. */
+export function localChosen(): boolean {
+  const cfg = readConfig();
+  return cfg?.classify === false && cfg.classifyLocally === true;
 }
 
 /** The fields `classifyMode` reads a mode back from, so the pairing is written in one place. */
 export function classifyModeFields(
   mode: ClassifyMode,
 ): Pick<BackendConfig, "classify" | "classifyLocally"> {
-  return mode === "local"
-    ? { classify: false, classifyLocally: true }
-    : { classify: mode === "on", classifyLocally: undefined };
+  return { classify: false, classifyLocally: mode === "local" ? true : undefined };
 }
 
 /**
@@ -97,6 +104,5 @@ export function ensureConfig(): void {
 export const ingestUrl = (base = baseUrl()): string => `${base}/ingest`;
 export const ingestBatchUrl = (base = baseUrl()): string => `${base}/ingest/batch`;
 export const validateUrl = (): string => `${baseUrl()}/validate-token`;
-export const classifyPromptUrl = (): string => `${baseUrl()}/classify-prompt`;
 export const insightsUrl = (): string => `${baseUrl()}/insights`;
 export const teamInsightsUrl = (): string => `${baseUrl()}/insights/team`;
