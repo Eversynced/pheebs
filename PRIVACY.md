@@ -254,16 +254,17 @@ process has already written them and `--local` adds nothing.
 ## What a manager can read
 
 This applies when your events go to a team or self-hosted backend that serves the team routes of
-[the contract](./docs/backend-contract.md#team-events-optional-manager-only). Out of the box,
-nothing is sent, so there is nothing to read.
+[the contract](./docs/backend-contract.md#team-events-optional-manager-only). Out of the box, no
+event is sent to any backend, so there is nothing to read.
 
 - **A manager can read your events one by one** where the backend serves team events, under your
-  developer name, with their timestamps. The fields are the ones listed as `TeamEvent` in
-  [`openapi.yaml`](./openapi.yaml): tags, counts, token totals and model ids, and names such as the
-  codebase, the slash command or skill, and the MCP server. Prompt labels are included, labels from
-  local classification among them.
-- **A manager can also see your practice states and judgement signals by name**, on a backend
-  that computes the team report itself (`/insights/team`).
+  developer name, with their timestamps, going back up to about a year. The fields are the ones
+  listed as `TeamEvent` in [`openapi.yaml`](./openapi.yaml): tags, counts, token totals and model
+  ids, and names such as the codebase (repo or folder, including any other repo your hooks run in),
+  tools and MCP methods, custom agents, slash commands or skills, and MCP servers. Prompt labels are
+  included, labels from local classification among them.
+- **A manager can also see your practice states and judgement signals by name**, computed from
+  those events on their machine, or by the backend (`/insights/team`).
 - **Never your prompt text.** No event carries it.
 - **If you opted out, none of your events are served.** The manager sees only how many developers
   opted out. The client still sends your events, and the backend may drop them or keep them without

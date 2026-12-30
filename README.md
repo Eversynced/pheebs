@@ -272,7 +272,9 @@ pheebs insights --team --json     # the raw payload, for scripting
 This reads `GET /insights/team` and needs a backend and a manager token from an admin.
 `pheebs --help` lists `--team` once a manager's token has been set, so after a promotion re-run
 `pheebs config set token`; the flag works either way. Anyone else gets a plain refusal, because the
-backend checks the role on every call. Developers who opted out are never a row in the two tables
+backend checks the role on every call. On a backend that serves team events, a manager can also
+read your events one by one: see [What a manager can read](./PRIVACY.md#what-a-manager-can-read).
+Developers who opted out are never a row in the two tables
 that name people, add nothing to the team's figures, and each of those tables says how many were
 withheld. A view the backend cannot produce says why in one line rather than printing zeros.
 

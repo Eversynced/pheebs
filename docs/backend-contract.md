@@ -138,7 +138,8 @@ Contract 1.15.0 adds `/insights/team/roster` and `/insights/team/events`, both o
 deprecates `/insights/team`: see [team events](#team-events-optional-manager-only). On every team
 route, a developer who opted out adds nothing to the funnel counts, the team stats, the medians
 or the sums, nor to `team_median` on `/insights`. A backend that serves only `/insights/team`
-stays conformant once it does the same.
+stays conformant once it does the same. It also declares `run_in_background`, `lines_changed` and
+the deprecated `is_parallel_worker`, which clients already send or older ones sent.
 
 ## Prompt labels
 
@@ -467,18 +468,21 @@ this developer gets `400`, without reading events.
 
 **Only the fields the report reads.** The schema lists them (`TeamEvent`). Anything else the
 backend stores for an event stays there, and a null or empty value is left off rather than sent.
+So is a `command_name` that is not a bare name (letters, digits, `_`, `.`, `:`, `-`), since older
+clients could record a path fragment there.
 The prompt labels (`prompt_intent`, `task_scope`, `requests_verification` and
 `classifier_version`) are served for every developer the roster names. Opted-out developers are
 never served.
 
-**Who is served.** Opted-out developers' events are never served, they are never a row, and they
+**Who is served.** A developer's events are the ones sent with a token they hold or held in the
+manager's tenant, never another tenant's. Opted-out developers' events are never served, they are never a row, and they
 add nothing to the funnel, the team stats, the medians or the sums. The roster only counts them,
 in `withheld`. A developer is withheld when any token they have held in the tenant, revoked ones
 included, has `opt_out`, so a new token does not start naming them again. That includes a manager
 asking about their own team. Nothing here requires storing a withheld developer's events: a
 backend may drop them at ingest, answering as it does for any accepted event, or store and
 withhold them, as long as it never serves them and only counts the developer. A developer whose tokens are all
-revoked has left and is neither named nor counted. A manager whose token has no tenant gets
+revoked has left and is neither named nor counted, opted out or not. A manager whose token has no tenant gets
 `"team": null` and no developers.
 
 **Gate every call.** Resolve the role and who is withheld on each request, never from an earlier
@@ -509,7 +513,9 @@ the cohort it answered for:
       "enabled": true,
       "adoption_funnel": {
         "enabled": true,
-        "practices": [{ "name": "Models", "unobserved": 2, "adopted": 2, "recurring": 5 }]
+        "practices": [
+          { "name": "Models", "unobserved": 2, "adopted": 2, "recurring": 4, "insufficient_data": 1 }
+        ]
       },
       "practice_heatmap": {
         "enabled": true,

@@ -375,7 +375,7 @@ paths:
         they have held in the tenant, revoked ones included, has `opt_out` set. The caller is no
         exception. A backend may drop a withheld developer's events at ingest or store and withhold
         them: what matters is that they are never served and only counted here. A developer
-        whose tokens are all revoked has left, and is neither named nor counted.
+        whose tokens are all revoked has left, and is neither named nor counted, opted out or not.
       operationId: getTeamRoster
       parameters:
         - name: days
@@ -406,7 +406,8 @@ paths:
     get:
       summary: One developer's events, a page at a time
       description: |
-        The events of one developer named by `/insights/team/roster`. Optional, and served
+        The events of one developer named by `/insights/team/roster`, only those sent with a
+        token they hold or held in the manager's tenant. Optional, and served
         together with it. A client walks a developer's events by passing each page's `next` back
         as `after`, until a page comes back without one. A short page does not end the walk.
 
@@ -1470,7 +1471,8 @@ components:
       description: |
         One stored event, cut down to what the team report reads. Each property means what it
         means on the event the client sent, and sits at the top level as it does there. A property the event
-        did not carry, or carried as null or "", is left off. Nothing outside this list is served:
+        did not carry, or carried as null or "", is left off, and so is a `command_name` that is not
+        a bare name, since older clients could record a path fragment there. Nothing outside this list is served:
         no `developer`, `source` or `event_id`.
         `prompt_intent`, `task_scope`, `requests_verification` and `classifier_version` are served
         for every developer the roster names; an opted-out developer's events are never served.
