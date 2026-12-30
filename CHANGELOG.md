@@ -6,6 +6,30 @@ Pheebs was developed privately before this repository was opened. That history i
 so this changelog starts at the first public release rather than linking commits that cannot
 be resolved.
 
+## [2.3.0](https://github.com/Eversynced/pheebs/compare/v2.2.0...v2.3.0) (2026-12-29)
+
+
+### Features
+
+* **classify:** classify prompts only locally, on by default ([86269c2](https://github.com/Eversynced/pheebs/commit/86269c27e9473a884936d351134fc2441da60858))
+* **classify:** read the agent's last message in local classification ([b8854c2](https://github.com/Eversynced/pheebs/commit/b8854c292e1fad1f9921a52272a2d7d4cc6e3ef5))
+* **classify:** read the agent's last message in local classification ([c70a0e0](https://github.com/Eversynced/pheebs/commit/c70a0e06347dbdae1c08386fea96685deae80ff1))
+* **insights:** draw the review pass in the local report ([cc17400](https://github.com/Eversynced/pheebs/commit/cc174002c6af162fcf85bcba83699a29444a26ff))
+* **insights:** draw the review pass in the local report ([35e16b3](https://github.com/Eversynced/pheebs/commit/35e16b31647919ce2df6b33a0190a29622b7d3ae))
+
+
+### Bug Fixes
+
+* **classify:** hold back default classification when a session credential is ignored ([b3452b2](https://github.com/Eversynced/pheebs/commit/b3452b2e99647d50637124fdd97019b5256c706e))
+* **classify:** hold back the default for a setup-token login ([37139f5](https://github.com/Eversynced/pheebs/commit/37139f5779c723e59100047f923fd7f1369ec3f1))
+* **classify:** never forget a shell token once seen ([375e520](https://github.com/Eversynced/pheebs/commit/375e5202262c2b62abd5b0f574bddaac065b06d8))
+* **classify:** say the default is held back and do not call a past token set ([faaddcd](https://github.com/Eversynced/pheebs/commit/faaddcd918cae7ff109f817bb56a5ceb1610fb8c))
+* **classify:** skip error and placeholder lines when reading context ([a7c3db2](https://github.com/Eversynced/pheebs/commit/a7c3db21a80600df7725b48d6c82d7cac18ab5ae))
+* **classify:** stay off on an unreadable config and warn at install ([9a579d4](https://github.com/Eversynced/pheebs/commit/9a579d4662ad4b6dcbc2a7b55f0f5884b2453f94))
+* **config:** name the Anthropic login account in the local warning ([060cc3e](https://github.com/Eversynced/pheebs/commit/060cc3efbe774ad11133c91f727a4a4cf995e51e))
+* **config:** say where local classification sends text ([370fac8](https://github.com/Eversynced/pheebs/commit/370fac8a645fc192f5d60135fe8e8ecb104b8341))
+* **insights:** name the reviewers the review pass counts ([34c2fca](https://github.com/Eversynced/pheebs/commit/34c2fcad7466146d05d1341c868784376c874a19))
+
 ## [2.2.0](https://github.com/Eversynced/pheebs/compare/v2.1.0...v2.2.0) (2026-12-18)
 
 
