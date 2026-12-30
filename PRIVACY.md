@@ -260,8 +260,8 @@ nothing is sent, so there is nothing to read.
 - **A manager can read your events one by one** where the backend serves team events, under your
   developer name, with their timestamps. The fields are the ones listed as `TeamEvent` in
   [`openapi.yaml`](./openapi.yaml): tags, counts, token totals and model ids, and names such as the
-  codebase, the slash command or skill, and the MCP server. Prompt labels are included only if the
-  backend serves them for your team, which can include labels from local classification.
+  codebase, the slash command or skill, and the MCP server. Prompt labels are included, labels from
+  local classification among them.
 - **A manager can also see your practice states and judgement signals by name**, on a backend
   that computes the team report itself (`/insights/team`).
 - **Never your prompt text.** No event carries it.
