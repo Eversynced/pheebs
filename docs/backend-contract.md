@@ -421,7 +421,6 @@ serves them by team and decides who is served; it computes no view.
   "since": "2026-02-28",
   "days": 30,
   "team": { "kind": "tenant", "engineers": 3, "name": "Dunder Mifflin" },
-  "consented": true,
   "developers": ["jim", "pam"],
   "withheld": 1
 }
@@ -468,11 +467,9 @@ this developer gets `400`, without reading events.
 
 **Only the fields the report reads.** The schema lists them (`TeamEvent`). Anything else the
 backend stores for an event stays there, and a null or empty value is left off rather than sent.
-When the roster says `consented: false`, the four prompt labels are left off too:
-`prompt_intent`, `task_scope`, `requests_verification` and `classifier_version`. `consented` says
-whether this backend serves prompt labels for the team. It is not `prompt_collection` on
-`/validate-token`, which is about sending prompt text: a backend may refuse the text and still
-serve labels a developer produced with local classification.
+The prompt labels (`prompt_intent`, `task_scope`, `requests_verification` and
+`classifier_version`) are served for every developer the roster names. Opted-out developers are
+never served.
 
 **Who is served.** Opted-out developers' events are never served, they are never a row, and they
 add nothing to the funnel, the team stats, the medians or the sums. The roster only counts them,
@@ -484,7 +481,7 @@ withhold them, as long as it never serves them and only counts the developer. A 
 revoked has left and is neither named nor counted. A manager whose token has no tenant gets
 `"team": null` and no developers.
 
-**Gate every call.** Resolve the role, whether labels are served and who is withheld on each request, never from an earlier
+**Gate every call.** Resolve the role and who is withheld on each request, never from an earlier
 roster. The events route answers a withheld developer, a departed one and an unknown handle with
 the same `404 {"error": "Not found"}`, without reading their events, so this route cannot be used
 to probe for an opt-out. Two rosters can still show one: a handle leaves `developers` as

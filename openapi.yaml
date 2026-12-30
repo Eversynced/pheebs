@@ -1416,7 +1416,7 @@ components:
 
     TeamRoster:
       type: object
-      required: [as_of, since, days, team, consented, developers, withheld]
+      required: [as_of, since, days, team, developers, withheld]
       properties:
         as_of:
           type: string
@@ -1437,13 +1437,6 @@ components:
           oneOf:
             - { $ref: "#/components/schemas/TeamCohort" }
             - { type: "null" }
-        consented:
-          type: boolean
-          description: |
-            Whether this backend serves prompt labels for the team. When false, events carry no
-            prompt label. Separate from `prompt_collection` on `/validate-token`, which is about
-            sending prompt text: a backend may refuse the text and still serve labels a developer
-            produced with local classification.
         developers:
           type: array
           description: |
@@ -1478,9 +1471,9 @@ components:
         One stored event, cut down to what the team report reads. Each property means what it
         means on the event the client sent, and sits at the top level as it does there. A property the event
         did not carry, or carried as null or "", is left off. Nothing outside this list is served:
-        no `developer`, `source` or `event_id`. `prompt_intent`, `task_scope`,
-        `requests_verification` and `classifier_version` are left off when the backend does not
-        serve prompt labels for the team at the time of the call.
+        no `developer`, `source` or `event_id`.
+        `prompt_intent`, `task_scope`, `requests_verification` and `classifier_version` are served
+        for every developer the roster names; an opted-out developer's events are never served.
       required: [timestamp, event, session_id, ai_tool, codebase, version]
       properties:
         timestamp: { type: string, format: date-time }
