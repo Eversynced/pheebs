@@ -468,8 +468,8 @@ this developer gets `400`, without reading events.
 
 **Only the fields the report reads.** The schema lists them (`TeamEvent`). Anything else the
 backend stores for an event stays there, and a null or empty value is left off rather than sent.
-So is a `command_name` that is not a bare name (letters, digits, `_`, `.`, `:`, `-`), since older
-clients could record a path fragment there.
+On `prompt_submitted`, so is a `command_name` that is not a bare name (at most 100 letters,
+digits, `_`, `.`, `:` or `-`), since older clients could record a path fragment there.
 The prompt labels (`prompt_intent`, `task_scope`, `requests_verification` and
 `classifier_version`) are served for every developer the roster names. Opted-out developers are
 never served.
