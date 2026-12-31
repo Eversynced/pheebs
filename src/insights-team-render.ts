@@ -5,7 +5,7 @@
 // Two rules run through all of it. A view that is off prints its reason in one line and never a
 // table of dashes or zeros, because "we cannot see this" and "nobody did this" are different
 // facts. And a count is printed beside the denominator it is out of whenever the report states
-// one, since the contract sends parts rather than percentages.
+// one, since the report carries parts rather than percentages.
 
 import type { Attribution } from "./insights-normalize.js";
 import {
@@ -48,7 +48,7 @@ const STATE_CODES: [string, string, string][] = [
 
 function stateCode(state: string | undefined): string {
   if (!state) return "-";
-  // A state outside the contract is named as unknown rather than printed raw, where it could pass
+  // A state this version does not know is named as unknown rather than printed raw, where it could pass
   // for a code of its own.
   return STATE_CODES.find(([key]) => key === state)?.[1] ?? "other";
 }

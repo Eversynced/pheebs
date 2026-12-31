@@ -279,6 +279,10 @@ out are never a row in the two tables that name people, add nothing to the team'
 of those tables says how many were withheld. A view the events cannot support says why in one line
 rather than printing zeros.
 
+The signals that need prompt labels count only labels from the classifier version your own client
+runs, so a teammate on a release with another version shows only verification coverage until you are
+both up to date.
+
 ## Setup in detail
 
 ### What `init` asks for

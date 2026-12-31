@@ -7,11 +7,13 @@ import {
   AS_OF,
   answer,
   DUNDER,
+  daysBack,
   NOT_FOUND,
   type Reply,
   type Row,
   reply,
   rosterOf,
+  SCRANTON,
   session,
   type Team,
 } from "./fixtures/team-backend.js";
@@ -55,6 +57,12 @@ function serveWith(over: { roster?: unknown; events?: (url: URL) => Reply | Resp
   });
 }
 
+async function payloadOf(...args: Parameters<typeof fetchTeamReport>) {
+  const result = await fetchTeamReport(...args);
+  if (!result.ok) throw new Error(result.error);
+  return result.payload;
+}
+
 async function errorOf(...args: Parameters<typeof fetchTeamReport>): Promise<string> {
   const result = await fetchTeamReport(...args);
   if (result.ok) throw new Error("expected a failure");
@@ -73,6 +81,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("fetchTeamReport: the requests", () => {
@@ -116,7 +125,160 @@ describe("fetchTeamReport: the requests", () => {
   });
 });
 
+describe("fetchTeamReport: how it reads", () => {
+  it("reads a few developers at a time, and every one of them", async () => {
+    let open = 0;
+    let most = 0;
+    const asked = new Set<string | null>();
+    vi.stubGlobal("fetch", async (url: URL) => {
+      if (!isRoster(url)) asked.add(url.searchParams.get("developer"));
+      most = Math.max(most, ++open);
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      open--;
+      const { status, body } = answer(SCRANTON, url);
+      return new Response(body, { status });
+    });
+    await payloadOf();
+    expect([...asked].sort()).toEqual(Object.keys(SCRANTON.developers));
+    expect(most).toBe(4);
+  });
+
+  it("stops every walk once one of them fails", async () => {
+    const team: Team = { ...SCRANTON, pageSize: 1 };
+    serve((url) =>
+      url.searchParams.get("developer") === "andy" ? reply({}, 500) : answer(team, url),
+    );
+    expect(await errorOf()).toBe("The backend answered 500.");
+    // The failed one, and at most the two pages each of the other three had time to ask for.
+    expect(eventRequests().length).toBeLessThanOrEqual(7);
+  });
+});
+
 describe("fetchTeamReport: the report", () => {
+  it("draws figures for every view over the window the roster answered", async () => {
+    serve((url) => (isRoster(url) ? reply(rosterOf(SCRANTON, 90)) : answer(SCRANTON, url)));
+    const payload = await payloadOf(365);
+    expect(eventRequests()[0].url.searchParams.get("since")).toBe("2025-10-01");
+    expect(payload.days).toBe(90);
+    expect(payload.team.engineers).toBe(8);
+    const { repertoire, judgement_signals: judgement } = payload.sections;
+    // Six developers with five sessions each inside 90 days, but ryan, who has four. andy's ran
+    // on a model at 7.50 a session and the others' on one at 3.00.
+    expect(judgement.dollar_savings).toMatchObject({
+      coverage: { complete: 29, incomplete: 0, no_telemetry: 0, unpriced: 0 },
+      spend: 5 * 7.5 + 24 * 3,
+      opportunity: 5 * 4.5,
+    });
+    expect(judgement.signals_by_engineer).toMatchObject({
+      median: expect.arrayContaining([{ key: "verification_coverage", value: 1 }]),
+      engineers_named: 6,
+      engineers_withheld: 2,
+    });
+    expect(judgement.median_movement).toMatchObject({
+      signals: expect.arrayContaining([
+        { key: "model_fit", unit: "share", trend: [1, 1, 1, 1, 1] },
+      ]),
+    });
+    expect(judgement.wholesale_watch).toMatchObject({
+      sessions: {
+        this_window: { unchallenged: 5, total: 29 },
+        last_window: { unchallenged: 1, total: 5 },
+      },
+    });
+    // Not judged: ryan, first seen on his client 23 days ago, and the two who opted out.
+    expect(repertoire).toMatchObject({
+      adoption_funnel: {
+        practices: expect.arrayContaining([
+          { name: "Evals", unobserved: 1, adopted: 0, recurring: 4, insufficient_data: 3 },
+        ]),
+      },
+      practice_heatmap: { engineers_named: 6, engineers_withheld: 2 },
+    });
+  });
+
+  it("goes back 366 days at most, which a midnight during the read still allows", async () => {
+    serve((url) => (isRoster(url) ? reply(rosterOf(SCRANTON, 365)) : answer(SCRANTON, url)));
+    expect((await payloadOf(365)).days).toBe(365);
+    expect(eventRequests()[0].url.searchParams.get("since")).toBe("2025-03-30");
+  });
+
+  it("reads missing test runs on PowerShell as not judged, never as none", async () => {
+    const kelly = SCRANTON.developers.kelly;
+    const row = { ...kelly[1], tool_name: "PowerShell", tool_intent: "other" };
+    const team: Team = {
+      ...SCRANTON,
+      developers: { ...SCRANTON.developers, kelly: [...kelly, row] },
+    };
+    serve((url) => answer(team, url));
+    const { repertoire } = (await payloadOf()).sections;
+    expect(repertoire).toMatchObject({
+      adoption_funnel: {
+        practices: expect.arrayContaining([
+          { name: "Evals", unobserved: 0, adopted: 0, recurring: 4, insufficient_data: 4 },
+        ]),
+      },
+    });
+  });
+
+  it("leaves out a client version that is not one, so its developer is not judged", async () => {
+    const roster = rosterOf(SCRANTON);
+    const bad = [
+      { ai_tool: "claude_code", version: "2.0.0" },
+      { ai_tool: "claude_code", version: "2.0.0", first_day: "-infinity" },
+      { ai_tool: 7, version: "2.0.0", first_day: "2025-11-04" },
+      null,
+    ];
+    serve((url) =>
+      isRoster(url)
+        ? reply({
+            ...roster,
+            client_versions: { ...(roster.client_versions as object), oscar: bad },
+          })
+        : answer(
+            {
+              ...SCRANTON,
+              developers: {
+                ...SCRANTON.developers,
+                oscar: SCRANTON.developers.oscar.filter(
+                  (row) => String(row.timestamp) >= daysBack(27),
+                ),
+              },
+            },
+            url,
+          ),
+    );
+    const { repertoire } = (await payloadOf()).sections;
+    expect(repertoire).toMatchObject({
+      adoption_funnel: {
+        practices: expect.arrayContaining([
+          { name: "Evals", unobserved: 1, adopted: 0, recurring: 3, insufficient_data: 4 },
+        ]),
+      },
+    });
+  });
+
+  it("reads a full page of a thousand events", async () => {
+    const pam = Array.from({ length: 250 }, (_, i) => session(`p-${i}`, 2, { edits: 2 })).flat();
+    const team: Team = { ...DUNDER, developers: { pam }, pageSize: 1000 };
+    serve((url) => answer(team, url));
+    const { judgement_signals: judgement } = (await payloadOf()).sections;
+    expect(eventRequests()).toHaveLength(2);
+    expect(judgement.wholesale_watch).toMatchObject({
+      sessions: { this_window: { unchallenged: 0, total: 250 } },
+    });
+  });
+
+  it("answers in one line when core cannot compute over what was served", async () => {
+    const [prompt, edit] = session("long", 2);
+    const team: Team = {
+      ...DUNDER,
+      developers: { pam: [...session("p-1", 2), prompt, ...Array(130_000).fill(edit)] },
+      pageSize: 1000,
+    };
+    serve((url) => answer(team, url));
+    expect(await errorOf()).toBe("This team's events could not be turned into a report.");
+  });
+
   it("is what core computes from every page, with the opted-out developer only counted", async () => {
     const result = await fetchTeamReport();
     if (!result.ok) throw new Error(result.error);
@@ -210,8 +372,12 @@ describe("fetchTeamReport: the report", () => {
     serveWith({
       events: (url) => {
         const page = JSON.parse(answer(DUNDER, url).body);
-        const junk = [null, 7, "x", [], {}, { timestamp: "no" }, { timestamp: 1, event: {} }];
-        return reply({ ...page, events: [...page.events, ...(page.next ? junk : [])] });
+        const junk = [null, 7, "x", [], {}, { timestamp: "no" }, { timestamp: "DEEP" }];
+        const res = reply({ ...page, events: [...page.events, ...(page.next ? junk : [])] });
+        return {
+          ...res,
+          body: res.body.replace('"DEEP"', "[".repeat(20_000) + "]".repeat(20_000)),
+        };
       },
     });
     const result = await fetchTeamReport();
@@ -248,15 +414,8 @@ describe("fetchTeamReport: a roster that cannot be read", () => {
     ["no client versions", { ...good, client_versions: undefined }],
     ["a developer without client versions", { ...good, client_versions: { pam: [], jim: [] } }],
     [
-      "a client version with no day",
-      { ...good, client_versions: { ...versions, pam: [{ ai_tool: "a", version: "1" }] } },
-    ],
-    [
-      "a first day that is not a day",
-      {
-        ...good,
-        client_versions: { ...versions, pam: [{ ai_tool: "a", version: "1", first_day: "" }] },
-      },
+      "client versions that are not a list",
+      { ...good, client_versions: { ...versions, pam: { ai_tool: "claude_code" } } },
     ],
   ])("refuses %s before asking for any events", async (_, roster) => {
     serveWith({ roster });
@@ -288,6 +447,7 @@ describe("fetchTeamReport: events that cannot be read", () => {
     ["a blank cursor", { ...page, next: "" }],
     ["an endless cursor", { ...page, next: "x".repeat(2049) }],
     ["a cursor on an empty page", { ...page, events: [] }],
+    ["a page of events with no cursor", { ...page, next: undefined }],
     ["the same cursor again", page],
   ])("refuses %s", async (_, body) => {
     serveWith({ events: pages(body) });
@@ -315,9 +475,49 @@ describe("fetchTeamReport: events that cannot be read", () => {
       events: (url) =>
         reply({ developer: url.searchParams.get("developer"), events: [{}], next: `c-${n++}` }),
     });
-    const tooMuch = "This team has more events than one report can read. Try a smaller --days.";
-    expect(await errorOf(30, { bytes: 10_000, ms: 60_000 })).toBe(tooMuch);
-    expect(await errorOf(30, { bytes: 1e9, ms: 50 })).toBe(tooMuch);
+    expect(await errorOf(30, { bytes: 10_000, ms: 60_000 })).toBe(
+      "This team has more events than one report can read.",
+    );
+    expect(await errorOf(30, { bytes: 1e9, ms: 50 })).toBe(
+      "The backend took too long to serve this team's events.",
+    );
+  });
+
+  it("holds the whole team, not each developer, to one size", async () => {
+    let served = 0;
+    serve((url) => {
+      const res = answer({ ...SCRANTON, pageSize: 5 }, url);
+      if (!isRoster(url)) served += res.body.length;
+      return res;
+    });
+    await payloadOf();
+    expect(await errorOf(30, { bytes: served / 2, ms: 60_000 })).toContain("more events");
+  });
+
+  it("gives up at 300 MB or five minutes unless told otherwise", async () => {
+    let n = 0;
+    const filler = "x".repeat(4_000_000);
+    const endless = (url: URL) => {
+      const developer = url.searchParams.get("developer");
+      return new Response(`{"developer":"${developer}","events":["${filler}"],"next":"c-${n++}"}`);
+    };
+    serveWith({ events: endless });
+    expect(await errorOf()).toContain("more events");
+    expect(n).toBeGreaterThanOrEqual(78);
+    expect(n).toBeLessThanOrEqual(83);
+
+    let now = Date.now();
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    serve((url) => {
+      if (!isRoster(url)) now += 4 * 60_000;
+      return answer({ ...DUNDER, developers: { pam: [] } }, url);
+    });
+    await payloadOf();
+    serve((url) => {
+      if (!isRoster(url)) now += 6 * 60_000;
+      return answer({ ...DUNDER, developers: { pam: session("p-1", 2) } }, url);
+    });
+    expect(await errorOf()).toContain("took too long");
   });
 
   it("asks to run again when a developer is gone since the roster, without saying who", async () => {

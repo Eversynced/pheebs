@@ -159,6 +159,17 @@ describe("fetchInsights — refusing what it should not render", () => {
   });
 });
 
+describe("fetchInsights: a backend that never answers", () => {
+  it("gives up after ten seconds and says so", async () => {
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(AbortSignal.abort());
+    vi.stubGlobal("fetch", async (_: URL, init: RequestInit) => init.signal?.throwIfAborted());
+    const result = await fetchInsights();
+    expect(timeout).toHaveBeenCalledWith(10_000);
+    expect(!result.ok && result.error).toBe("The backend did not answer in time.");
+    timeout.mockRestore();
+  });
+});
+
 describe("fetchInsights: a 403", () => {
   it("reads as a rejected token, because this route has no role check", async () => {
     stubFetch(new Response("no", { status: 403 }));

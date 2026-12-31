@@ -4,7 +4,7 @@
 // primitives so a string, a count or a trend is cleaned one way on both routes. What comes out is
 // a structure the team renderer can be total over without guarding anything itself.
 //
-// Two rules from the contract shape it. The section map and the views inside a section are both
+// Two rules shape it. The section map and the views inside a section are both
 // open: an unrecognized key is ignored, and an absent view is "this backend does not produce it",
 // never "disabled". And availability is per view, so a view that is off keeps its reason rather
 // than collapsing to an empty table that reads as a zero.
@@ -36,7 +36,7 @@ export interface FunnelRow {
   unobserved?: number;
   adopted?: number;
   recurring?: number;
-  /** Present only when the backend sends it, which the contract allows beside the other three. */
+  /** Undefined when the report does not carry it. */
   insufficientData?: number;
 }
 

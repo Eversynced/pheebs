@@ -1,13 +1,21 @@
 // Target: test/insights-team-cli.test.ts (replaces it)
 import { execFile } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { answer, DUNDER, type Reply, reply, session, type Team } from "./fixtures/team-backend.js";
+import {
+  answer,
+  DUNDER,
+  type Reply,
+  reply,
+  SCRANTON,
+  session,
+  type Team,
+} from "./fixtures/team-backend.js";
 
 // The built CLI against a stub backend over a real socket, so the requests it makes are observed
 // rather than assumed. The stub is in-process, which is why the CLI is spawned asynchronously.
@@ -141,6 +149,14 @@ describe("pheebs insights --team: output", () => {
     expect(stdout).toContain("API list-price equivalent, estimated upper bound");
   });
 
+  it("draws a trend and a dollar figure where the events hold them", async () => {
+    respond = (url) => answer(SCRANTON, url);
+    const { stdout } = await cli(manager, "insights", "--team");
+    expect(stdout).toContain("Team median, weekly");
+    expect(stdout).toContain("Opportunity: $18.00");
+    expect(stdout).toContain("6 named, 2 withheld (opted out)");
+  });
+
   it("counts an opted-out developer and never names or asks for them", async () => {
     const { stdout } = await cli(manager, "insights", "--team");
     const json = await cli(manager, "insights", "--team", "--json");
@@ -160,7 +176,11 @@ describe("pheebs insights --team: output", () => {
   });
 
   it("leaves nothing of what it read on disk", async () => {
-    const files = () => readdirSync(manager, { recursive: true }).sort();
+    const files = () =>
+      readdirSync(manager, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map(({ parentPath, name }) => [name, readFileSync(join(parentPath, name), "utf-8")])
+        .sort();
     const before = files();
     await cli(manager, "insights", "--team");
     expect(files()).toEqual(before);

@@ -61,7 +61,8 @@ const EVENTS: Route = {
     "The backend no longer serves someone on the team it listed. Run the command again to read the team as it is now.",
 };
 
-const TOO_MUCH = "This team has more events than one report can read. Try a smaller --days.";
+const TOO_MUCH = "This team has more events than one report can read.";
+const TOO_SLOW = "The backend took too long to serve this team's events.";
 
 interface Roster {
   today: Date;
@@ -105,8 +106,11 @@ function clientVersionsOf(
   const versions = new Map<string, ClientVersion[]>();
   for (const developer of developers) {
     const list = Object.hasOwn(value, developer) ? value[developer] : undefined;
-    if (!Array.isArray(list) || !list.every(isClientVersion)) return undefined;
-    versions.set(developer, list);
+    if (!Array.isArray(list)) return undefined;
+    // An entry that is not one is left out rather than refused: it comes from that developer's own
+    // events, so it would let one of them switch the whole team's report off. Without it they read
+    // as not judged yet, never as someone who did not do a thing.
+    versions.set(developer, list.filter(isClientVersion));
   }
   return versions;
 }
@@ -135,71 +139,67 @@ function parseRoster(raw: unknown): Roster | undefined {
   };
 }
 
-function parsePage(
-  raw: unknown,
-  developer: string,
-): { events: unknown[]; next?: string } | undefined {
+type Row = Record<string, unknown>;
+
+// Every field the contract serves is a scalar. A nested value is dropped here because a million of
+// them exhausts memory well inside the size limit, and a deep one overflows core's stack.
+function scalarsOf(event: Row): Row {
+  return Object.fromEntries(Object.entries(event).filter(([, v]) => typeof v !== "object"));
+}
+
+function parsePage(raw: unknown, developer: string): { events: Row[]; next?: string } | undefined {
   if (!isRecord(raw) || raw.developer !== developer) return undefined;
   const { events, next } = raw;
   if (!Array.isArray(events) || events.length > MAX_PAGE) return undefined;
-  if (next === undefined) return { events };
-  // An empty page ends the walk, so one that carries a cursor would never let it end.
-  const usable = typeof next === "string" && next !== "" && next.length <= MAX_CURSOR;
-  return usable && events.length > 0 ? { events, next } : undefined;
+  // The empty page is the only one without a cursor. A page of events without one was cut short,
+  // and an empty page with one would never let the walk end.
+  if (events.length === 0) return next === undefined ? { events: [] } : undefined;
+  if (typeof next !== "string" || next === "" || next.length > MAX_CURSOR) return undefined;
+  return { events: events.filter(isRecord).map(scalarsOf), next };
 }
 
-type Read<T> = { ok: true; value: T } | { ok: false; error: string };
-
-/** What every walk of one report draws on together. */
-interface Budget {
+/** One report's read of a team, shared by every walk so that a limit or a failure stops them all. */
+interface TeamRead {
+  since: string;
   bytes: number;
   deadline: number;
+  error?: string;
 }
 
-async function readEvents(
-  developer: string,
-  since: string,
-  budget: Budget,
-): Promise<Read<unknown[]>> {
-  const rows: unknown[] = [];
+/** One developer's events, or whatever part was read by the time `read.error` was set. */
+async function readEvents(developer: string, read: TeamRead): Promise<Row[]> {
+  const rows: Row[] = [];
   const cursors = new Set<string>();
   let after: string | undefined;
   do {
-    if (budget.bytes <= 0 || Date.now() > budget.deadline) return { ok: false, error: TOO_MUCH };
-    const res = await getReport(EVENTS, { developer, since, ...(after && { after }) });
-    if (!res.ok) return res;
-    budget.bytes -= res.body.length;
+    if (read.bytes <= 0) read.error ??= TOO_MUCH;
+    if (Date.now() > read.deadline) read.error ??= TOO_SLOW;
+    if (read.error) break;
 
-    const page = parsePage(res.payload, developer);
-    if (!page || (page.next && cursors.has(page.next))) {
-      return { ok: false, error: wrongShape(EVENTS) };
+    const res = await getReport(EVENTS, { developer, since: read.since, ...(after && { after }) });
+    const page = res.ok ? parsePage(res.payload, developer) : undefined;
+    if (!res.ok || !page || (page.next && cursors.has(page.next))) {
+      read.error ??= res.ok ? wrongShape(EVENTS) : res.error;
+      break;
     }
+    read.bytes -= res.body.length;
     for (const row of page.events) rows.push(row);
     after = page.next;
     if (after) cursors.add(after);
   } while (after);
-  return { ok: true, value: rows };
+  return rows;
 }
 
-async function readTeam(
-  developers: string[],
-  since: string,
-  limits: ReadLimits,
-): Promise<Read<Map<string, unknown[]>>> {
-  const budget = { bytes: limits.bytes, deadline: Date.now() + limits.ms };
-  const events = new Map<string, unknown[]>(developers.map((developer) => [developer, []]));
+async function readTeam(developers: string[], read: TeamRead): Promise<Map<string, Row[]>> {
+  const events = new Map<string, Row[]>();
   const waiting = [...developers];
-  let error: string | undefined;
-
   const walk = async () => {
-    for (let next = waiting.shift(); next !== undefined && !error; next = waiting.shift()) {
-      const read = await readEvents(next, since, budget);
-      if (read.ok) events.set(next, read.value);
-      else error ??= read.error;
+    for (let next = waiting.shift(); next !== undefined; next = waiting.shift()) {
+      events.set(next, await readEvents(next, read));
     }
   };
   await Promise.all(Array.from({ length: PARALLEL_WALKS }, walk));
-  return error ? { ok: false, error } : { ok: true, value: events };
+  return events;
 }
 
 /** The team report for a manager. Every failure is one message to print. */
@@ -217,12 +217,12 @@ export async function fetchTeamReport(
 
   const { today } = roster;
   const since = teamSince(roster.days, today);
-  const read = await readTeam(roster.developers, since, limits);
-  if (!read.ok) return read;
+  const read: TeamRead = { since, bytes: limits.bytes, deadline: Date.now() + limits.ms };
+  const events = await readTeam(roster.developers, read);
+  if (read.error) return { ok: false, error: read.error };
 
   // Core counts the cohort by its keys, and the roster only counts who opted out. A blank key
   // stands for each of them: no handle is blank, and core never puts a withheld key in a row.
-  const events = read.value;
   for (let i = 1; i <= roster.withheld; i++) events.set(" ".repeat(i), []);
 
   const options = {
@@ -230,20 +230,29 @@ export async function fetchTeamReport(
     today,
     since,
     withheld: (developer: string) => developer.trim() === "",
+    // Events carry no platform, but only Claude Code on PowerShell has this tool, and there core does
+    // not read a missing test run as none.
+    windows: (developer: string) =>
+      events.get(developer)?.some((row) => row.tool_name === "PowerShell") ?? false,
     clientVersions: (developer: string) => roster.clientVersions.get(developer) ?? [],
     // Only labels the developer's own classifier wrote count, as in the local report.
     gatedClassifiers: new Set(COMPATIBLE_LOCAL_VERSIONS),
     prices: { pricer, asOf: PRICE_DATA_AS_OF },
   };
-  return {
-    ok: true,
-    payload: {
-      days: roster.days,
-      team: roster.team,
-      sections: {
-        repertoire: teamRepertoire(events, options),
-        judgement_signals: teamJudgement(events, options),
+  try {
+    return {
+      ok: true,
+      payload: {
+        days: roster.days,
+        team: roster.team,
+        sections: {
+          repertoire: teamRepertoire(events, options),
+          judgement_signals: teamJudgement(events, options),
+        },
       },
-    },
-  };
+    };
+  } catch {
+    // Core skips a row it cannot read, but one session of over 100,000 events overflows its stack.
+    return { ok: false, error: "This team's events could not be turned into a report." };
+  }
 }

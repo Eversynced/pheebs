@@ -19,7 +19,7 @@ export function daysBack(n: number): string {
 export function session(
   id: string,
   ago: number,
-  { edits = 1, tested = true, codebase = "dunder/api" } = {},
+  { edits = 1, tested = true, codebase = "dunder/api", model = "" } = {},
 ): Row[] {
   const start = Date.parse(daysBack(ago));
   const row = (at: number, fields: Row): Row => ({
@@ -55,6 +55,18 @@ export function session(
           }),
         ]
       : []),
+    ...(model
+      ? [
+          row(edits + 2, {
+            event: "session_token_usage",
+            model,
+            input_tokens: 1_000_000,
+            output_tokens: 100_000,
+            cache_read_tokens: 0,
+            cache_write_tokens: 0,
+          }),
+        ]
+      : []),
   ];
 }
 
@@ -63,7 +75,11 @@ export interface Team {
   /** Opted-out developers: counted on the roster and never served, whoever asks for them. */
   withheld: Record<string, Row[]>;
   pageSize: number;
+  /** The day a developer was first seen on their client, where it is not `FIRST_DAY`. */
+  firstDays?: Record<string, string>;
 }
+
+const FIRST_DAY = "2025-11-04";
 
 export const DUNDER: Team = {
   developers: {
@@ -79,7 +95,26 @@ export const DUNDER: Team = {
   pageSize: 2,
 };
 
-const FIRST_DAY = "2025-11-04";
+const weekly = (id: string, options: Parameters<typeof session>[2]) =>
+  [2, 9, 16, 23, 60, 100].flatMap((ago) => session(`${id}-${ago}`, ago, options));
+
+// More developers than are read at once, enough for a median, sessions that can be priced, and
+// one developer whose client is too new to judge.
+export const SCRANTON: Team = {
+  developers: {
+    andy: weekly("a", { model: "claude-opus-5" }),
+    angela: weekly("b", { model: "claude-sonnet-5" }),
+    kelly: weekly("c", { model: "claude-sonnet-5", tested: false }),
+    kevin: weekly("d", { model: "claude-sonnet-5" }),
+    oscar: weekly("e", { model: "claude-sonnet-5" }),
+    ryan: weekly("f", { model: "claude-sonnet-5" }).filter(
+      (row) => String(row.timestamp) >= daysBack(27),
+    ),
+  },
+  withheld: { creed: [], toby: session("t-1", 2) },
+  pageSize: 1000,
+  firstDays: { ryan: "2026-03-08" },
+};
 
 export function rosterOf(team: Team, days = 30): Record<string, unknown> {
   const developers = Object.keys(team.developers).sort();
@@ -93,7 +128,13 @@ export function rosterOf(team: Team, days = 30): Record<string, unknown> {
       developers.map((handle) => [
         handle,
         team.developers[handle].length > 0
-          ? [{ ai_tool: "claude_code", version: "2.0.0", first_day: FIRST_DAY }]
+          ? [
+              {
+                ai_tool: "claude_code",
+                version: "2.0.0",
+                first_day: team.firstDays?.[handle] ?? FIRST_DAY,
+              },
+            ]
           : [],
       ]),
     ),
