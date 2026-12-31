@@ -148,28 +148,27 @@ export function reply(payload: unknown, status = 200): Reply {
   return { status, body: JSON.stringify(payload) };
 }
 
+function eventsPage(team: Team, query: URLSearchParams): Reply {
+  const developer = query.get("developer") ?? "";
+  const since = query.get("since") ?? "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(since)) return reply({ error: "Bad request" }, 400);
+  if (!Object.hasOwn(team.developers, developer)) return NOT_FOUND;
+
+  const after = query.get("after") ?? `${developer}:0`;
+  const from = Number(after.slice(developer.length + 1));
+  if (after !== `${developer}:${from}`) return reply({ error: "Bad request" }, 400);
+
+  const events = team.developers[developer]
+    .filter((row) => String(row.timestamp).slice(0, 10) >= since)
+    .slice(from, from + team.pageSize);
+  const next = events.length > 0 ? `${developer}:${from + events.length}` : undefined;
+  return reply({ developer, events, next });
+}
+
 /** Answers both team routes as the contract says, and anything else with a 404. */
 export function answer(team: Team, url: URL): Reply {
   if (url.pathname === "/insights/team/roster") {
     return reply(rosterOf(team, Number(url.searchParams.get("days") ?? 30)));
   }
-  if (url.pathname !== "/insights/team/events") return NOT_FOUND;
-
-  const developer = url.searchParams.get("developer") ?? "";
-  const since = url.searchParams.get("since") ?? "";
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(since)) return reply({ error: "Bad request" }, 400);
-  if (!Object.hasOwn(team.developers, developer)) return NOT_FOUND;
-
-  const after = url.searchParams.get("after");
-  const from = after === null ? 0 : Number(after.split(":")[1]);
-  if (after !== null && after !== `${developer}:${from}`) return reply({ error: "Bad" }, 400);
-
-  const events = team.developers[developer]
-    .filter((row) => String(row.timestamp).slice(0, 10) >= since)
-    .slice(from, from + team.pageSize);
-  return reply({
-    developer,
-    events,
-    ...(events.length > 0 && { next: `${developer}:${from + events.length}` }),
-  });
+  return url.pathname === "/insights/team/events" ? eventsPage(team, url.searchParams) : NOT_FOUND;
 }

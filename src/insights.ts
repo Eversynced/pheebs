@@ -61,6 +61,17 @@ export function wrongShape(route: Route): string {
   return `That endpoint did not answer with a Pheebs ${route.path} report.`;
 }
 
+function refusal(status: number, route: Route): string {
+  if (status === 401) return REJECTED;
+  if (status === 403) return route.forbidden;
+  if (status === 404 && route.notFound) return route.notFound;
+  if (status === 404 || status === 405) return `This backend does not serve ${route.path}.`;
+  if (status >= 300 && status < 400) {
+    return `The backend redirected. Point \`base-url\` at the host that serves ${route.path}.`;
+  }
+  return `The backend answered ${status}.`;
+}
+
 /** `GET /insights` with the stored token. */
 export function fetchInsights(days?: number): Promise<InsightsFetch> {
   return getReport(OWN, days === undefined ? {} : { days: String(days) });
@@ -105,21 +116,7 @@ export async function getReport(
       headers: { Authorization: `Bearer ${stored.token}` },
     });
 
-    if (res.status === 401) return { ok: false, error: REJECTED };
-    if (res.status === 403) return { ok: false, error: route.forbidden };
-    if (res.status === 404 && route.notFound) return { ok: false, error: route.notFound };
-    if (res.status === 404 || res.status === 405) {
-      return { ok: false, error: `This backend does not serve ${route.path}.` };
-    }
-    if (res.status >= 300 && res.status < 400) {
-      return {
-        ok: false,
-        error: `The backend redirected. Point \`base-url\` at the host that serves ${route.path}.`,
-      };
-    }
-    if (!res.ok) {
-      return { ok: false, error: `The backend answered ${res.status}.` };
-    }
+    if (!res.ok) return { ok: false, error: refusal(res.status, route) };
 
     // The raw body is kept so `--json` can print exactly what arrived, key order included.
     const body = await readCapped(res);

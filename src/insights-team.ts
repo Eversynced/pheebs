@@ -166,27 +166,37 @@ interface TeamRead {
   error?: string;
 }
 
+/** The page after `after`, or undefined once `read.error` says why there is none. */
+async function readPage(developer: string, after: string | undefined, read: TeamRead) {
+  if (read.bytes <= 0) read.error ??= TOO_MUCH;
+  if (Date.now() > read.deadline) read.error ??= TOO_SLOW;
+  if (read.error) return undefined;
+
+  const res = await getReport(EVENTS, { developer, since: read.since, ...(after && { after }) });
+  if (!res.ok) {
+    read.error ??= res.error;
+    return undefined;
+  }
+  read.bytes -= res.body.length;
+  const page = parsePage(res.payload, developer);
+  if (!page) read.error ??= wrongShape(EVENTS);
+  return page;
+}
+
 /** One developer's events, or whatever part was read by the time `read.error` was set. */
 async function readEvents(developer: string, read: TeamRead): Promise<Row[]> {
   const rows: Row[] = [];
   const cursors = new Set<string>();
-  let after: string | undefined;
-  do {
-    if (read.bytes <= 0) read.error ??= TOO_MUCH;
-    if (Date.now() > read.deadline) read.error ??= TOO_SLOW;
-    if (read.error) break;
-
-    const res = await getReport(EVENTS, { developer, since: read.since, ...(after && { after }) });
-    const page = res.ok ? parsePage(res.payload, developer) : undefined;
-    if (!res.ok || !page || (page.next && cursors.has(page.next))) {
-      read.error ??= res.ok ? wrongShape(EVENTS) : res.error;
+  let page = await readPage(developer, undefined, read);
+  while (page?.next) {
+    if (cursors.has(page.next)) {
+      read.error ??= wrongShape(EVENTS);
       break;
     }
-    read.bytes -= res.body.length;
+    cursors.add(page.next);
     for (const row of page.events) rows.push(row);
-    after = page.next;
-    if (after) cursors.add(after);
-  } while (after);
+    page = await readPage(developer, page.next, read);
+  }
   return rows;
 }
 
@@ -235,7 +245,7 @@ export async function fetchTeamReport(
     windows: (developer: string) =>
       events.get(developer)?.some((row) => row.tool_name === "PowerShell") ?? false,
     clientVersions: (developer: string) => roster.clientVersions.get(developer) ?? [],
-    // Only labels the developer's own classifier wrote count, as in the local report.
+    // A backend's classifier is not vouched for here, as in the local report.
     gatedClassifiers: new Set(COMPATIBLE_LOCAL_VERSIONS),
     prices: { pricer, asOf: PRICE_DATA_AS_OF },
   };

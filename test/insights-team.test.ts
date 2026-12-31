@@ -70,6 +70,15 @@ async function errorOf(...args: Parameters<typeof fetchTeamReport>): Promise<str
   return result.error;
 }
 
+/** A repertoire whose funnel has this row for Evals, the practice the fixtures' test runs show. */
+const evals = (unobserved: number, recurring: number, insufficient_data: number) => ({
+  adoption_funnel: {
+    practices: expect.arrayContaining([
+      { name: "Evals", unobserved, adopted: 0, recurring, insufficient_data },
+    ]),
+  },
+});
+
 const eventRequests = () => requests.filter(({ url }) => !isRoster(url));
 
 beforeEach(() => {
@@ -187,11 +196,7 @@ describe("fetchTeamReport: the report", () => {
     });
     // Not judged: ryan, first seen on his client 23 days ago, and the two who opted out.
     expect(repertoire).toMatchObject({
-      adoption_funnel: {
-        practices: expect.arrayContaining([
-          { name: "Evals", unobserved: 1, adopted: 0, recurring: 4, insufficient_data: 3 },
-        ]),
-      },
+      ...evals(1, 4, 3),
       practice_heatmap: { engineers_named: 6, engineers_withheld: 2 },
     });
   });
@@ -211,13 +216,7 @@ describe("fetchTeamReport: the report", () => {
     };
     serve((url) => answer(team, url));
     const { repertoire } = (await payloadOf()).sections;
-    expect(repertoire).toMatchObject({
-      adoption_funnel: {
-        practices: expect.arrayContaining([
-          { name: "Evals", unobserved: 0, adopted: 0, recurring: 4, insufficient_data: 4 },
-        ]),
-      },
-    });
+    expect(repertoire).toMatchObject(evals(0, 4, 4));
   });
 
   it("leaves out a client version that is not one, so its developer is not judged", async () => {
@@ -248,13 +247,7 @@ describe("fetchTeamReport: the report", () => {
           ),
     );
     const { repertoire } = (await payloadOf()).sections;
-    expect(repertoire).toMatchObject({
-      adoption_funnel: {
-        practices: expect.arrayContaining([
-          { name: "Evals", unobserved: 1, adopted: 0, recurring: 3, insufficient_data: 4 },
-        ]),
-      },
-    });
+    expect(repertoire).toMatchObject(evals(1, 3, 4));
   });
 
   it("reads a full page of a thousand events", async () => {
@@ -280,8 +273,7 @@ describe("fetchTeamReport: the report", () => {
   });
 
   it("is what core computes from every page, with the opted-out developer only counted", async () => {
-    const result = await fetchTeamReport();
-    if (!result.ok) throw new Error(result.error);
+    const payload = await payloadOf();
 
     const events = new Map<string, Row[]>([...Object.entries(DUNDER.developers), ["(out)", []]]);
     const options = {
@@ -296,7 +288,7 @@ describe("fetchTeamReport: the report", () => {
       gatedClassifiers: new Set(COMPATIBLE_LOCAL_VERSIONS),
       prices: { pricer, asOf: PRICE_DATA_AS_OF },
     };
-    expect(result.payload).toEqual({
+    expect(payload).toEqual({
       days: 30,
       team: { kind: "tenant", engineers: 4, name: "Dunder Mifflin" },
       sections: {
@@ -307,9 +299,8 @@ describe("fetchTeamReport: the report", () => {
   });
 
   it("carries the figures the events hold", async () => {
-    const result = await fetchTeamReport();
-    if (!result.ok) throw new Error(result.error);
-    const { repertoire, judgement_signals: judgement } = result.payload.sections;
+    const payload = await payloadOf();
+    const { repertoire, judgement_signals: judgement } = payload.sections;
 
     expect(judgement.signals_by_engineer).toMatchObject({
       engineers: [
@@ -331,11 +322,7 @@ describe("fetchTeamReport: the report", () => {
     expect(judgement.dollar_savings).toMatchObject({ enabled: true });
     // The roster's first-seen days are what make Evals judgeable: the events alone go back 20 days.
     expect(repertoire).toMatchObject({
-      adoption_funnel: {
-        practices: expect.arrayContaining([
-          { name: "Evals", unobserved: 0, adopted: 0, recurring: 1, insufficient_data: 3 },
-        ]),
-      },
+      ...evals(0, 1, 3),
       practice_heatmap: { engineers_named: 3, engineers_withheld: 1 },
     });
   });
@@ -343,10 +330,9 @@ describe("fetchTeamReport: the report", () => {
   it("reports a team whose every developer opted out without naming or asking for any", async () => {
     const out: Team = { ...DUNDER, developers: {}, withheld: { toby: session("t-1", 2) } };
     serve((url) => answer(out, url));
-    const result = await fetchTeamReport();
-    if (!result.ok) throw new Error(result.error);
-    expect(result.payload.team.engineers).toBe(1);
-    expect(result.payload.sections.repertoire).toEqual({
+    const payload = await payloadOf();
+    expect(payload.team.engineers).toBe(1);
+    expect(payload.sections.repertoire).toEqual({
       enabled: false,
       reason: "insufficient_data",
     });
@@ -362,9 +348,8 @@ describe("fetchTeamReport: the report", () => {
         client_versions: { ...(roster.client_versions as object), toby: [] },
       },
     });
-    const result = await fetchTeamReport();
-    if (!result.ok) throw new Error(result.error);
-    expect(JSON.stringify(result.payload)).not.toContain("toby");
+    const payload = await payloadOf();
+    expect(JSON.stringify(payload)).not.toContain("toby");
     expect(requests.some(({ url }) => url.search.includes("toby"))).toBe(false);
   });
 
@@ -380,9 +365,8 @@ describe("fetchTeamReport: the report", () => {
         };
       },
     });
-    const result = await fetchTeamReport();
-    if (!result.ok) throw new Error(result.error);
-    expect(result.payload.sections.judgement_signals.wholesale_watch).toMatchObject({
+    const payload = await payloadOf();
+    expect(payload.sections.judgement_signals.wholesale_watch).toMatchObject({
       lines: { this_window: { unchallenged: 10, total: 60 } },
     });
   });
