@@ -271,7 +271,7 @@ paths:
             Any method but `GET`, carrying `Allow: GET`. Every route in this contract pins the
             status, because a framework that answers an unknown path with 404 answers a wrong
             method the same way unless told otherwise, and a caller cannot tell "no such route"
-            from "wrong verb". It matters most here, on the only route that reads.
+            from "wrong verb". It matters most on the routes that read.
 
             The `Allow` header is required by RFC 9110 and is the machine-readable half: a client
             that branches on it needs no table of which route takes which verb.
@@ -1326,8 +1326,12 @@ components:
         developers:
           type: array
           description: |
-            Handles whose events are served, sorted. Never a withheld developer.
-          items: { type: string }
+            Handles whose events are served, sorted. Never a withheld developer. Each is the
+            `developer` that `/validate-token` reports, so a manager reads the name their engineer
+            would recognize rather than an opaque id.
+          uniqueItems: true
+          maxItems: 1000
+          items: { type: string, minLength: 1, maxLength: 200 }
         client_versions:
           type: object
           description: |
@@ -1370,6 +1374,8 @@ components:
           items: { $ref: "#/components/schemas/TeamEvent" }
         next:
           type: string
+          minLength: 1
+          maxLength: 2048
           description: |
             Opaque cursor to pass back as `after` for the same developer. It reveals nothing about
             other developers' rows. Present on every non-empty page and absent on the empty one

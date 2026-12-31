@@ -137,8 +137,8 @@ Contract 1.15.0 adds `/insights/team/roster` and `/insights/team/events`, both o
 [team events](#team-events-optional-manager-only). A backend can keep that route while older clients
 still call it; current clients never do, and compute the report from the two new routes. The roster says
 when each developer was first seen on each client version, and the client picks how far back to read
-events. A developer who opted out adds nothing to any team figure, nor to `team_median` on
-`/insights`. It also declares `run_in_background`, `lines_changed` and the deprecated
+events. No team figure reads the events of a developer who opted out, nor does
+`team_median` on `/insights`. It also declares `run_in_background`, `lines_changed` and the deprecated
 `is_parallel_worker`, which clients already send or older ones sent.
 
 ## Prompt labels
@@ -491,14 +491,18 @@ never served.
 
 **Who is served.** A developer's events are the ones sent with a token they hold or held in the
 manager's tenant, never another tenant's. Opted-out developers' events are never served, they are never a row, and they
-add nothing to the funnel, the team stats, the medians or the sums. The roster only counts them,
-in `withheld`. A developer is withheld when any token they have held in the tenant, revoked ones
+add nothing to the team stats, the medians or the sums. The roster only counts them, in `withheld`,
+and the report shows that count in `team.engineers` and as the funnel's `insufficient_data`. A developer is withheld when any token they have held in the tenant, revoked ones
 included, has `opt_out`, so a new token does not start naming them again. That includes a manager
 asking about their own team. Nothing here requires storing a withheld developer's events: a
 backend may drop them at ingest, answering as it does for any accepted event, or store and
 withhold them, as long as it never serves them and only counts the developer. A developer whose tokens are all
 revoked has left and is neither named nor counted, opted out or not. A manager whose token has no tenant gets
 `"team": null` and no developers.
+
+**Limits.** The client refuses an answer past any of these: a cohort of 1000 developers, withheld
+ones included, a handle of 200 characters, a `next` of 2048, a body of 4 MB, and 10 seconds for one
+answer. One report reads at most 300 MB of events (about a million) in 5 minutes.
 
 **Two routes of their own, not a mode on `/insights`.** `/insights` promises the caller's own data
 and nothing else. These name individuals, so they sit behind their own paths and their own role
