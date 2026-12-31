@@ -5,7 +5,7 @@
 // a structure the team renderer can be total over without guarding anything itself.
 //
 // Two rules shape it. The section map and the views inside a section are both
-// open: an unrecognized key is ignored, and an absent view is "this backend does not produce it",
+// open: an unrecognized key is ignored, and an absent view is "the report does not carry it",
 // never "disabled". And availability is per view, so a view that is off keeps its reason rather
 // than collapsing to an empty table that reads as a zero.
 
@@ -73,7 +73,7 @@ export interface Column {
 export interface ByEngineer {
   columns: Column[];
   engineers: { developer: string; cells: (number | undefined)[] }[];
-  /** Undefined when the backend sent an empty median, which is not a row of zeros. */
+  /** Undefined when the report has an empty median, which is not a row of zeros. */
   median?: (number | undefined)[];
   named?: number;
   withheld?: number;

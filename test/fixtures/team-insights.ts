@@ -1,5 +1,5 @@
-// Team payloads for the tests. The two 200s are verbatim from a deployed backend; the third is the
-// shape a backend with the repertoire views produces, built from the contract's schemas.
+// Team payloads for the tests. The two 200s are verbatim from a deployed backend; the third is
+// written by hand to carry every repertoire view.
 
 export const WINDOW_28 = {
   days: 28,

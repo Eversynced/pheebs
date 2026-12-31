@@ -502,7 +502,8 @@ revoked has left and is neither named nor counted, opted out or not. A manager w
 
 **Limits.** The client refuses an answer past any of these: a cohort of 1000 developers, withheld
 ones included, a handle of 200 characters, a `next` of 2048, a body of 4 MB, and 10 seconds for one
-answer. One report reads at most 300 MB of events (about a million) in 5 minutes.
+answer. It drops an event's string value past 1000 characters. One report reads at most 300 MB of
+events (about a million) in 5 minutes.
 
 **Two routes of their own, not a mode on `/insights`.** `/insights` promises the caller's own data
 and nothing else. These name individuals, so they sit behind their own paths and their own role

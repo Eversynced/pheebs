@@ -248,6 +248,18 @@ describe("fetchTeamReport: the report", () => {
     expect(repertoire).toMatchObject(evals(1, 3, 4));
   });
 
+  it("drops a name too long to be one, and keeps the longest a client sends", async () => {
+    const [prompt] = session("p-1", 2);
+    const skill = (command_name: string) => ({ ...prompt, command_name });
+    const long = "x".repeat(1000);
+    serve((url) =>
+      answer({ ...DUNDER, developers: { pam: [skill(long), skill(`${long}x`)] } }, url),
+    );
+    expect((await payloadOf()).sections.repertoire).toMatchObject({
+      team_stats: { skill_reuse: [{ name: long, engineers: 1 }] },
+    });
+  });
+
   it("reads a full page of a thousand events", async () => {
     const pam = Array.from({ length: 250 }, (_, i) => session(`p-${i}`, 2, { edits: 2 })).flat();
     const team: Team = { ...DUNDER, developers: { pam }, pageSize: 1000 };
@@ -355,7 +367,7 @@ describe("fetchTeamReport: the report", () => {
     serveWith({
       events: (url) => {
         const page = JSON.parse(answer(DUNDER, url).body);
-        const junk = [null, 7, "x", [], {}, { timestamp: "no" }, { timestamp: "DEEP" }];
+        const junk = [{}, { timestamp: "no" }, { timestamp: "DEEP" }];
         const res = reply({ ...page, events: [...page.events, ...(page.next ? junk : [])] });
         return {
           ...res,
@@ -384,6 +396,7 @@ describe("fetchTeamReport: a roster that cannot be read", () => {
     ["an insights report", { days: 30, sections: {} }],
     ["no clock", { ...good, as_of: undefined }],
     ["a clock that is not a date", { ...good, as_of: "today" }],
+    ["a clock with no zone", { ...good, as_of: "2026-03-31T12:00:00" }],
     ["a clock with no usable year", { ...good, as_of: "0000-01-01T00:00:00Z" }],
     ["a day that does not exist", { ...good, as_of: "2026-13-41T00:00:00Z" }],
     ["a window of no days", { ...good, days: 0 }],
@@ -451,6 +464,7 @@ describe("fetchTeamReport: events that cannot be read", () => {
     ["a list", []],
     ["another developer's page", { ...page, developer: "jim" }],
     ["events that are not a list", { ...page, events: {} }],
+    ["an event that is not one", { ...page, events: [{ event: "x" }, "{}"] }],
     ["more events than a page holds", { ...page, events: Array(1001).fill({}) }],
     ["a cursor that is not text", { ...page, next: 7 }],
     ["a blank cursor", { ...page, next: "" }],
@@ -517,7 +531,9 @@ describe("fetchTeamReport: events that cannot be read", () => {
     const filler = "x".repeat(4_000_000);
     const endless = (url: URL) => {
       const developer = url.searchParams.get("developer");
-      return new Response(`{"developer":"${developer}","events":["${filler}"],"next":"c-${n++}"}`);
+      return new Response(
+        `{"developer":"${developer}","events":[{"x":"${filler}"}],"next":"c-${n++}"}`,
+      );
     };
     serveWith({ events: endless });
     expect(await errorOf()).toContain("more events");

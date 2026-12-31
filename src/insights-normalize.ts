@@ -601,7 +601,7 @@ export function normalize(payload: unknown, { local = false }: { local?: boolean
 }
 
 /**
- * The raw body with control characters escaped inside string literals, and a carriage return
+ * The raw body with control and bidi characters escaped inside string literals, and a carriage return
  * dropped from the whitespace between tokens. `--json` prints the body verbatim, and a C1 control
  * is legal raw inside a JSON string, which would otherwise hand a hostile backend the terminal
  * that the render path denies it. A bare CR between tokens is legal JSON whitespace and draws the
@@ -636,10 +636,8 @@ export function escapeControlChars(body: string): string {
       continue;
     }
     const code = ch.codePointAt(0) ?? 0;
-    out +=
-      code < 0x20 || (code >= 0x7f && code <= 0x9f)
-        ? `\\u${code.toString(16).padStart(4, "0")}`
-        : ch;
+    const unsafe = code < 0x20 || (code >= 0x7f && code <= 0x9f) || ch.search(BIDI) === 0;
+    out += unsafe ? `\\u${code.toString(16).padStart(4, "0")}` : ch;
   }
   return out;
 }

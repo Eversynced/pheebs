@@ -187,7 +187,7 @@ describe("pheebs insights --team: output", () => {
   });
 
   it("prints no control character a handle, a repo or the team's name carries", async () => {
-    const evil = "\u001b]52;c;AAAA\u0007\u009b2J\r";
+    const evil = "\u001b]52;c;AAAA\u0007\u009b2J\r\u202e";
     const team: Team = {
       ...DUNDER,
       developers: { [`pam${evil}`]: session("p-1", 2, { codebase: `dunder/api${evil}` }) },

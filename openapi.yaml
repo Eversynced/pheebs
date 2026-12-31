@@ -313,6 +313,8 @@ paths:
           description: Token rejected.
         "403":
           description: The token is valid and is not a manager's.
+        "404":
+          description: The backend does not serve this route.
         "405":
           description: "Any method but `GET`, carrying `Allow: GET`."
         "500":

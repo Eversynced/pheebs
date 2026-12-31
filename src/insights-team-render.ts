@@ -75,7 +75,7 @@ function rowsNote(named: number | undefined, withheld: number | undefined): stri
 function renderFunnel(data: FunnelRow[], engineers: number | undefined, opts: RenderOptions) {
   if (data.length === 0) return wrap(NO_FIELDS, opts.width);
 
-  // The fourth count is the backend's to add, so its column exists only when some row carries it.
+  // The fourth count is optional, so its column exists only when some row carries it.
   const withInsufficient = data.some((r) => r.insufficientData !== undefined);
   const lines = renderTable(
     data.map((r) => [
@@ -136,7 +136,7 @@ function renderStats(data: TeamStats, engineers: number | undefined, opts: Rende
 
   if (data.repos !== undefined) blocks.push(wrap(`Repos seen: ${data.repos}`, opts.width));
 
-  // An empty list is the backend saying nobody did it, which is a finding, while an absent one is a
+  // An empty list says nobody did it, which is a finding, while an absent one is a
   // list it could not measure and prints nothing.
   const reuse = (title: string, rows: { name: string; engineers?: number }[] | undefined) => {
     if (rows === undefined) return;
@@ -235,7 +235,7 @@ function renderByEngineer(data: ByEngineer, opts: RenderOptions): string[] {
       .filter(Boolean);
     if (key.length > 0) lines.push("", ...wrap(`Columns: ${key.join(", ")}`, opts.width));
   }
-  // An empty median is the backend saying it could not compute one, which is not a row of zeros.
+  // An empty median says none could be computed, which is not a row of zeros.
   if (data.median === undefined) {
     if (lines.length > 0) lines.push("");
     lines.push(...wrap("Team median: not reported.", opts.width));

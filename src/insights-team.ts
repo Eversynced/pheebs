@@ -39,6 +39,8 @@ const MAX_ENGINEERS = 1000;
 const MAX_HANDLE = 200;
 const MAX_PAGE = 1000;
 const MAX_CURSOR = 2048;
+// Well past the longest a client sends, a `command_sequence` of 32 commands.
+const MAX_VALUE = 1000;
 const PARALLEL_WALKS = 4;
 
 // Distinct from a rejected token on purpose: sending a manager off to fix a token that is fine
@@ -75,7 +77,10 @@ interface Roster {
 
 function clockOf(value: unknown): Date | undefined {
   // Years a report can be about: core's date arithmetic throws near the ends of the calendar.
-  if (typeof value !== "string" || !/^2\d{3}-\d{2}-\d{2}T/.test(value)) return undefined;
+  // A time without its zone would be read in the manager's own and move every window.
+  if (typeof value !== "string" || !/^2\d{3}-\d{2}-\d{2}T.*(Z|[+-]\d{2}:\d{2})$/.test(value)) {
+    return undefined;
+  }
   const at = new Date(value);
   return Number.isNaN(at.getTime()) ? undefined : at;
 }
@@ -140,21 +145,27 @@ function parseRoster(raw: unknown): Roster | undefined {
 
 type Row = Record<string, unknown>;
 
-// Every field the contract serves is a scalar. A nested value is dropped here because a million of
-// them exhausts memory well inside the size limit, and a deep one overflows core's stack.
-function scalarsOf(event: Row): Row {
-  return Object.fromEntries(Object.entries(event).filter(([, v]) => typeof v !== "object"));
+// Every field the contract serves is a short scalar. A nested value is dropped here because a
+// million of them exhausts memory well inside the size limit, and a deep one overflows core's
+// stack. A long string is dropped because `--json` prints the names core reports whole.
+function isServable(value: unknown): boolean {
+  return typeof value === "string" ? value.length <= MAX_VALUE : typeof value !== "object";
+}
+
+function servableOf(event: Row): Row {
+  return Object.fromEntries(Object.entries(event).filter(([, value]) => isServable(value)));
 }
 
 function parsePage(raw: unknown, developer: string): { events: Row[]; next?: string } | undefined {
   if (!isRecord(raw) || raw.developer !== developer) return undefined;
   const { events, next } = raw;
-  if (!Array.isArray(events) || events.length > MAX_PAGE) return undefined;
+  if (!Array.isArray(events) || events.length > MAX_PAGE || !events.every(isRecord))
+    return undefined;
   // The empty page is the only one without a cursor. A page of events without one was cut short,
   // and an empty page with one would never let the walk end.
   if (events.length === 0) return next === undefined ? { events: [] } : undefined;
   if (typeof next !== "string" || next === "" || next.length > MAX_CURSOR) return undefined;
-  return { events: events.filter(isRecord).map(scalarsOf), next };
+  return { events: events.map(servableOf), next };
 }
 
 /** One report's read of a team, shared by every walk so that a limit or a failure stops them all. */
@@ -176,7 +187,7 @@ async function readPage(developer: string, after: string | undefined, read: Team
     read.error ??= res.error;
     return undefined;
   }
-  read.bytes -= res.body.length;
+  read.bytes -= Buffer.byteLength(res.body);
   const page = parsePage(res.payload, developer);
   if (!page) read.error ??= wrongShape(EVENTS);
   return page;

@@ -348,6 +348,13 @@ describe("escapeControlChars", () => {
     expect(parses(out)).toBe(parses(body));
   });
 
+  it("escapes the bidi characters a terminal would reorder the line by", () => {
+    const body = `{"a":"x${RTL_OVERRIDE}y${LINE_SEPARATOR}z"}`;
+    const out = escapeControlChars(body);
+    expect(out).toBe('{"a":"x\\u202ey\\u2028z"}');
+    expect(parses(out)).toBe(parses(body));
+  });
+
   it("leaves whitespace between tokens alone, which JSON needs", () => {
     const body = '{\n  "a": 1,\n\t"b": 2\n}';
     expect(escapeControlChars(body)).toBe(body);
