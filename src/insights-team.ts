@@ -12,7 +12,6 @@ import {
   teamSince,
 } from "@eversynced/pheebs-core";
 import { teamEventsUrl, teamRosterUrl } from "./backend-config.js";
-import { COMPATIBLE_LOCAL_VERSIONS } from "./classify-local.js";
 import { getReport, type Route, wrongShape } from "./insights.js";
 import { count, isRecord, text } from "./insights-normalize.js";
 import { PRICE_DATA_AS_OF, pricer } from "./prices.js";
@@ -222,6 +221,17 @@ async function readTeam(developers: string[], read: TeamRead): Promise<Map<strin
   return events;
 }
 
+// A team's clients update at different times, so a label counts whichever version wrote it.
+function classifiersOf(events: Map<string, Row[]>): Set<string> {
+  const versions = new Set<string>();
+  for (const rows of events.values()) {
+    for (const { classifier_version } of rows) {
+      if (typeof classifier_version === "string") versions.add(classifier_version);
+    }
+  }
+  return versions;
+}
+
 export async function fetchTeamReport(
   days?: number,
   limits: ReadLimits = LIMITS,
@@ -254,7 +264,7 @@ export async function fetchTeamReport(
     windows: (developer: string) =>
       events.get(developer)?.some((row) => row.tool_name === "PowerShell") ?? false,
     clientVersions: (developer: string) => roster.clientVersions.get(developer) ?? [],
-    gatedClassifiers: new Set(COMPATIBLE_LOCAL_VERSIONS),
+    gatedClassifiers: classifiersOf(events),
     prices: { pricer, asOf: PRICE_DATA_AS_OF },
   };
   try {

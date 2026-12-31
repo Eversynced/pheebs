@@ -401,7 +401,9 @@ When prompt classification is disabled the prompt event carries no `prompt_inten
 The classifier is revised: its prompt, its model, its execution backend, the class set, or the
 flag definition. So `classifier_version` goes along with every label.
 
-No signal derived from the labels surfaces before the classifier clears a validation gate.
+`insights --team` counts a label whichever version wrote it, because a team's clients update at
+different times. Everywhere else, no signal derived from the labels surfaces before the classifier
+clears a validation gate.
 The bar is macro F1 of at least 0.802 over the six classes. The flag is scored separately,
 at 0.80 precision and recall, and a flag failure holds only the flag's consumers while the
 six labels ship. A version bump re-runs the gate.

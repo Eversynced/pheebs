@@ -308,6 +308,32 @@ describe("fetchTeamReport: the report", () => {
     });
   });
 
+  it("counts a label whichever classifier version wrote it", async () => {
+    const labeled = (id: string, prompt_intent: string, classifier_version?: string) =>
+      session(id, 2).map((row) =>
+        row.event === "prompt_submitted" ? { ...row, prompt_intent, classifier_version } : row,
+      );
+    const pam = [
+      ...labeled("p-1", "pushback", "claude-code:claude-haiku-4-5@cb3"),
+      ...labeled("p-2", "task", "claude-code:claude-haiku-5-5@cb4"),
+      // A run that failed records an intent and no version, which is not a label.
+      ...labeled("p-3", "unclassified"),
+    ];
+    serve((url) => answer({ ...DUNDER, developers: { pam } }, url));
+
+    const { judgement_signals } = (await payloadOf()).sections;
+    expect(judgement_signals.signals_by_engineer).toMatchObject({
+      engineers: [
+        {
+          developer: "pam",
+          signals: expect.arrayContaining([
+            expect.objectContaining({ key: "pushback_rate", value: 0.5 }),
+          ]),
+        },
+      ],
+    });
+  });
+
   it("carries the figures the events hold", async () => {
     const payload = await payloadOf();
     const { repertoire, judgement_signals: judgement } = payload.sections;
