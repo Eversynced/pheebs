@@ -1,4 +1,3 @@
-// Target: test/insights-team-cli.test.ts (replaces it)
 import { execFile } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";

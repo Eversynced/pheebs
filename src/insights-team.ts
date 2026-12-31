@@ -67,7 +67,6 @@ const TOO_SLOW = "The backend took too long to serve this team's events.";
 interface Roster {
   today: Date;
   days: number;
-  /** Null when the manager's token has no team. */
   team: TeamPayload["team"] | null;
   developers: string[];
   clientVersions: Map<string, ClientVersion[]>;
@@ -212,7 +211,6 @@ async function readTeam(developers: string[], read: TeamRead): Promise<Map<strin
   return events;
 }
 
-/** The team report for a manager. Every failure is one message to print. */
 export async function fetchTeamReport(
   days?: number,
   limits: ReadLimits = LIMITS,
@@ -245,7 +243,6 @@ export async function fetchTeamReport(
     windows: (developer: string) =>
       events.get(developer)?.some((row) => row.tool_name === "PowerShell") ?? false,
     clientVersions: (developer: string) => roster.clientVersions.get(developer) ?? [],
-    // A backend's classifier is not vouched for here, as in the local report.
     gatedClassifiers: new Set(COMPATIBLE_LOCAL_VERSIONS),
     prices: { pricer, asOf: PRICE_DATA_AS_OF },
   };

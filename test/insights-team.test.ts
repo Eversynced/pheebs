@@ -1,4 +1,3 @@
-// Target: test/insights-team.test.ts
 import { teamJudgement, teamRepertoire } from "@eversynced/pheebs-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { COMPATIBLE_LOCAL_VERSIONS } from "../src/classify-local.js";
@@ -49,7 +48,6 @@ function serve(handler: (url: URL) => Reply | Response): void {
 
 const isRoster = (url: URL) => url.pathname.endsWith("/roster");
 
-/** The team as served, with the roster's or one developer's answer replaced. */
 function serveWith(over: { roster?: unknown; events?: (url: URL) => Reply | Response }): void {
   serve((url) => {
     if (isRoster(url)) return "roster" in over ? reply(over.roster) : answer(DUNDER, url);

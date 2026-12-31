@@ -56,7 +56,6 @@ const REJECTED = "Your token was rejected. Re-run `pheebs config set token <toke
 
 const OWN: Route = { url: insightsUrl, path: "/insights", forbidden: REJECTED };
 
-/** What a body of the wrong shape is reported as, whichever check found it. */
 export function wrongShape(route: Route): string {
   return `That endpoint did not answer with a Pheebs ${route.path} report.`;
 }
@@ -72,7 +71,6 @@ function refusal(status: number, route: Route): string {
   return `The backend answered ${status}.`;
 }
 
-/** `GET /insights` with the stored token. */
 export function fetchInsights(days?: number): Promise<InsightsFetch> {
   return getReport(OWN, days === undefined ? {} : { days: String(days) });
 }

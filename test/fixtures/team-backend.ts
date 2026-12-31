@@ -75,7 +75,6 @@ export interface Team {
   /** Opted-out developers: counted on the roster and never served, whoever asks for them. */
   withheld: Record<string, Row[]>;
   pageSize: number;
-  /** The day a developer was first seen on their client, where it is not `FIRST_DAY`. */
   firstDays?: Record<string, string>;
 }
 
@@ -165,7 +164,6 @@ function eventsPage(team: Team, query: URLSearchParams): Reply {
   return reply({ developer, events, next });
 }
 
-/** Answers both team routes as the contract says, and anything else with a 404. */
 export function answer(team: Team, url: URL): Reply {
   if (url.pathname === "/insights/team/roster") {
     return reply(rosterOf(team, Number(url.searchParams.get("days") ?? 30)));
