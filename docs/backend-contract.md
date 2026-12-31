@@ -8,8 +8,7 @@ for someone who wants one anyway: the client holds a base URL and a per-develope
 else, and anything that answers the two required routes is a Pheebs backend. The others are
 optional: `/ingest/batch`, which takes queued events in bulk; `/insights`, the engineer's own
 report; and `/insights/team/roster` with `/insights/team/events`, which serve a manager the team's
-events to compute the team report from. `/insights/team`, the report computed by the backend, and
-`/otel` are deprecated.
+events to compute the team report from. `/otel` is deprecated.
 
 [`openapi.yaml`](../openapi.yaml) at the repo root is the normative schema, and
 [`examples/backend-node/`](../examples/backend-node/) is a working implementation
@@ -27,9 +26,8 @@ Read it before implementing, because three of these are easy to get backwards.
 | `POST /validate-token` | none | Yes, at token-set time |
 | `POST /otel/v1/{traces,metrics,logs}` | `Bearer <token>` | No. Deprecated, optional |
 | `GET /insights` | `Bearer <token>` | Optional, read by `pheebs insights` |
-| `GET /insights/team/roster` | `Bearer <token>`, manager | Optional |
+| `GET /insights/team/roster` | `Bearer <token>`, manager | Optional, read by `pheebs insights --team` |
 | `GET /insights/team/events` | `Bearer <token>`, manager | Optional, served with the roster |
-| `GET /insights/team` | `Bearer <token>`, manager | Deprecated, optional, read by `pheebs insights --team` |
 
 Every route answers `405` on a wrong method rather than `404`. Most frameworks conflate the two
 unless told otherwise, which leaves a caller unable to tell an unknown path from a wrong verb.
@@ -134,14 +132,14 @@ Contract 1.14.0 keeps opted-out developers out of the medians and the `repair_at
 `/insights/team`, and counts every one of them in `engineers_withheld`, whatever window was asked
 for. No route or property changes shape.
 
-Contract 1.15.0 adds `/insights/team/roster` and `/insights/team/events`, both optional, and
-deprecates `/insights/team`: see [team events](#team-events-optional-manager-only). The roster
-says when each developer was first seen on each client version, and the client picks how far back
-to read events. On every team
-route, a developer who opted out adds nothing to the funnel counts, the team stats, the medians
-or the sums, nor to `team_median` on `/insights`. A backend that serves only `/insights/team`
-stays conformant once it does the same. It also declares `run_in_background`, `lines_changed` and
-the deprecated `is_parallel_worker`, which clients already send or older ones sent.
+Contract 1.15.0 adds `/insights/team/roster` and `/insights/team/events`, both optional, and removes
+`/insights/team`, the report computed by the backend: see
+[team events](#team-events-optional-manager-only). A backend can keep that route while older clients
+still call it; current clients never do, and compute the report from the two new routes. The roster says
+when each developer was first seen on each client version, and the client picks how far back to read
+events. A developer who opted out adds nothing to any team figure, nor to `team_median` on
+`/insights`. It also declares `run_in_background`, `lines_changed` and the deprecated
+`is_parallel_worker`, which clients already send or older ones sent.
 
 ## Prompt labels
 
@@ -435,7 +433,7 @@ serves them by team and decides who is served; it computes no view.
 }
 ```
 
-`GET /insights/team/events?developer=pam&since=2026-01-30` returns one developer's events:
+`GET /insights/team/events?developer=pam&since=2026-01-29` returns one developer's events:
 
 ```json
 {
@@ -502,138 +500,27 @@ withhold them, as long as it never serves them and only counts the developer. A 
 revoked has left and is neither named nor counted, opted out or not. A manager whose token has no tenant gets
 `"team": null` and no developers.
 
-**Gate every call.** Resolve the role and who is withheld on each request, never from an earlier
-roster. The events route answers a withheld developer, a departed one and an unknown handle with
-the same `404 {"error": "Not found"}`, without reading their events, so this route cannot be used
-to probe for an opt-out. Two rosters can still show one: a handle leaves `developers` as
-`withheld` rises.
+**Two routes of their own, not a mode on `/insights`.** `/insights` promises the caller's own data
+and nothing else. These name individuals, so they sit behind their own paths and their own role
+check, and neither promise depends on a query parameter.
 
-A token that is not a manager's gets `403`, a missing or malformed parameter on the events route
-`400`, a failed read `500` with no detail, and a wrong method `405`. A backend that does not serve these routes answers
-`404` on the roster.
+**Gate every call.** The role is the one on the token's own record: nothing a developer can edit on
+their machine grants it, and a client that hides `--team` from an engineer is a courtesy. Resolve
+the role and who is withheld on each request, never from an earlier roster. The events route answers
+a withheld developer, a departed one and an unknown handle with the same
+`404 {"error": "Not found"}`, without reading their events, so this route cannot be used to probe
+for an opt-out. Two rosters can still show one: a handle leaves `developers` as `withheld` rises.
 
-## `/insights/team` (deprecated, optional, manager-only)
-
-Deprecated in 1.15.0 in favor of [team events](#team-events-optional-manager-only), with the
-report computed on the client. `pheebs insights --team` reads this route, and a backend may still
-serve only this one.
-
-`GET /insights/team?days=30` with a manager's token. Same shape as `/insights` with one addition,
-the cohort it answered for:
-
-```json
-{
-  "days": 30,
-  "team": { "kind": "tenant", "engineers": 9, "name": "Dunder Mifflin" },
-  "sections": {
-    "repertoire": {
-      "enabled": true,
-      "adoption_funnel": {
-        "enabled": true,
-        "practices": [
-          { "name": "Models", "unobserved": 2, "adopted": 2, "recurring": 4, "insufficient_data": 1 }
-        ]
-      },
-      "practice_heatmap": {
-        "enabled": true,
-        "competencies": ["Models", "Artifacts"],
-        "engineers": [
-          { "developer": "michael", "competencies": [
-            { "name": "Models", "state": "recurring" },
-            { "name": "Artifacts", "state": "recurring" }
-          ] }
-        ],
-        "engineers_named": 8,
-        "engineers_withheld": 1
-      },
-      "team_stats": { "enabled": false, "reason": "not_implemented" }
-    },
-    "judgement_signals": {
-      "enabled": true,
-      "signals_by_engineer": {
-        "enabled": true,
-        "signals": [{ "key": "model_fit", "unit": "share" }],
-        "engineers": [{ "developer": "michael", "signals": [{ "key": "model_fit", "value": 0.78 }] }],
-        "median": [{ "key": "model_fit", "value": 0.55 }],
-        "engineers_named": 8,
-        "engineers_withheld": 1
-      },
-      "dollar_savings": { "enabled": false, "reason": "not_implemented" }
-    }
-  }
-}
-```
-
-**Why a separate route rather than a mode on `/insights`.** `/insights` promises the caller's own
-data and nothing else, in this document and in the schema. Two of the eight team views name
-individuals. Adding a mode would have made that promise conditional on a query parameter, and a
-promise with an exception in it is not one a reader can rely on. The naming lives behind its own
-path, its own role check and its own status code instead, so each route says one true thing.
-
-**Manager-only, enforced on the backend, every call.** The role lives on the token's record, and
-the route resolves it the same way it resolves identity. Nothing the developer controls on their
-machine grants it: not the cached `role` from `/validate-token`, not a config key, not a flag. The
-client hiding `--team` from an engineer is a courtesy, and you should assume a client that does not.
-
-A backend that serves this route but has no way to mark a token a manager answers `403` to every
-caller, which is right rather than a gap — no token on it is a manager's. One that does not serve
-team views at all answers `404`, and the client reports an unavailable route. Both beat `401`,
-which sends a manager off to fix a token that is fine.
-
-### Who appears by name
-
-A developer with `opt_out` set on any token they have held in the tenant, revoked ones included,
-is never a row in `practice_heatmap` or `signals_by_engineer`, and adds nothing to the funnel
-counts, the team stats, the medians or the sums: a total printed beside the named rows can give a
-withheld value away. `team.engineers` still counts them, and
-`adoption_funnel` carries them only in `insufficient_data`. A backend that does not send that
-field leaves them out, so the three counts sum to less than `engineers`.
-
-The two views that name people carry `engineers_named` and `engineers_withheld` so a manager can
-tell a nine-row table over a team of nine from the same table over a team of twelve.
-`engineers_withheld` is a count and never a list; naming who was withheld defeats withholding
-them. It counts every opted-out developer in the cohort, whatever window was asked for.
-
-A signal with fewer than three values has no median: over one or two people it is just their
-values.
-
-**Availability is per view, not just per section.** The eight views do not cost the same to build.
-`practice_heatmap` needs the event stream; `signals_by_engineer` needs classifier labels;
-`dollar_savings` needs a price table and per-session token counts on top of those. Each view
-carries its own `enabled` and `reason`, so a backend reports the seven it can rather than dropping
-the section. The same three reasons apply, and `insufficient_data` still must never render as a
-zero.
-
-**Parts, not percentages**, as everywhere else here. `adoption_funnel` sends three engineer counts
-per practice, not a recurring share, and may add a fourth, `insufficient_data`, for engineers whose
-state cannot be judged yet, opted-out developers among them, so the rows sum to `engineers`. `team_stats` sends counts against stated denominators:
-`team.engineers` for the reuse stats, its own `repos` for the repo stats. `wholesale_watch` sends
-unchallenged over total for this window and the one before, rather than two shares and a delta: a
-share that moved from 31% to 38% over a shrinking team is not the movement those numbers suggest.
-
-`dollar_savings` is the exec rendering of `model_fit`, not a dimension beside it, and it carries
-the same `basis` under the same rule: render it next to every figure. Its `coverage` splits the
-window four ways — complete, incomplete, no telemetry, unpriced — and they do not collapse into
-each other. A session with no usage telemetry is not a session whose model is missing from your
-price table; the first is a gap in what reached you, the second is one you can close this afternoon.
-
-`repair_attribution` is the engineer's block summed across the named developers, under the same
-caveats. Opted-out developers are left out of the sum, and whether they had work in the window never
-changes whether the view is sent: either would let a reader date that work by changing `days`. Unlike
-the engineer's, it is sent with zeros when the named developers had labeled work and none of it was
-repair-heavy, since that is a statement about the team. When each of them has either no labeled
-work, or repair-heavy work with no model usage, it answers `insufficient_data`.
-
-**A cohort smaller than the tenant is not defined today, and does not need to be.** Every response
-names what it answered for, so a backend can grow a selector later, a client reading tenant-wide
-reports keeps reading correctly, and one that wants a sub-team asks for it already knowing the
-shape of the answer.
+A token that is not a manager's gets `403`, not `401`, which would send a manager off to fix a token
+that is fine. A missing or malformed parameter on the events route gets `400`, a failed read `500`
+with no detail, and a wrong method `405`. A backend that does not serve these routes answers `404`
+on the roster.
 
 ## Building one
 
 Start from [`examples/backend-node/server.js`](../examples/backend-node/server.js) — it implements
 both required routes, serves the optional `/ingest/batch` idempotently on `event_id`, answers
-`/insights` with `enabled: false`, leaves the three team routes unimplemented so they fall through
+`/insights` with `enabled: false`, leaves the two team routes unimplemented so they fall through
 to a `404`, appends to JSONL, and runs with `node server.js`. Point a client at it:
 
 ```bash

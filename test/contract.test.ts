@@ -52,18 +52,18 @@ describe("openapi.yaml", () => {
     expect(doc).toContain("Contract 1.14.0 keeps opted-out developers out");
   });
 
-  it("documents the team event routes as optional, and /insights/team as deprecated", () => {
+  it("documents the team event routes as optional, and drops /insights/team", () => {
     expect(spec).toContain('\n  version: "1.15.0"\n');
     expect(spec).toContain("\n  /insights/team/roster:\n");
     expect(spec).toContain("\n  /insights/team/events:\n");
-    expect(spec).toMatch(
-      /\n {2}\/insights\/team:\n {4}get:\n {6}summary: .*\n {6}deprecated: true\n/,
-    );
+    expect(spec).not.toMatch(/\n {2}\/insights\/team:/);
+    expect(spec).not.toContain("TeamInsightsResponse");
     const doc = readFileSync(
       join(import.meta.dirname, "..", "docs", "backend-contract.md"),
       "utf-8",
     );
     expect(doc).toContain("Contract 1.15.0 adds `/insights/team/roster`");
+    expect(doc).not.toContain("`GET /insights/team`");
     expect(doc).not.toContain("still count in the funnel");
     expect(spec).not.toContain("still count in the funnel");
   });
