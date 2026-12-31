@@ -373,6 +373,11 @@ describe("fetchTeamReport: the report", () => {
 describe("fetchTeamReport: a roster that cannot be read", () => {
   const good = rosterOf(DUNDER);
   const versions = good.client_versions as Record<string, unknown>;
+  const withHandle = (handle: unknown) => ({
+    ...good,
+    developers: ["jim", "pam", handle],
+    client_versions: { ...versions, [String(handle)]: [] },
+  });
 
   it.each([
     ["a list", []],
@@ -386,12 +391,15 @@ describe("fetchTeamReport: a roster that cannot be read", () => {
     ["part of a day", { ...good, days: 1.5 }],
     ["a team that is not one", { ...good, team: "Dunder" }],
     ["developers that are not a list", { ...good, developers: { pam: 1 } }],
-    ["a handle that is not text", { ...good, developers: ["jim", "pam", 7] }],
-    ["a blank handle", { ...good, developers: ["jim", "pam", "  "] }],
-    ["an endless handle", { ...good, developers: ["jim", "pam", "x".repeat(201)] }],
+    ["a handle that is not text", withHandle(7)],
+    ["a blank handle", withHandle("  ")],
+    ["an endless handle", withHandle("x".repeat(201))],
     ["one handle twice", { ...good, developers: ["jim", "pam", "pam"] }],
     ["a negative withheld count", { ...good, withheld: -1 }],
-    ["a cohort past any team", { ...good, withheld: 1e9 }],
+    [
+      "a cohort past any team",
+      { ...good, withheld: 998, team: { kind: "tenant", engineers: 1001 } },
+    ],
     ["a size that is not its parts", { ...good, team: { kind: "tenant", engineers: 9 } }],
     ["no client versions", { ...good, client_versions: undefined }],
     ["a developer without client versions", { ...good, client_versions: { pam: [], jim: [] } }],
@@ -407,6 +415,17 @@ describe("fetchTeamReport: a roster that cannot be read", () => {
     expect(eventRequests()).toEqual([]);
   });
 
+  it("accepts the roster the refused ones are made from, up to its limits", async () => {
+    serve((url) => {
+      if (isRoster(url)) {
+        const team = { kind: "tenant", engineers: 1000 };
+        return reply({ ...withHandle("x".repeat(200)), days: 365, withheld: 997, team });
+      }
+      return reply({ developer: url.searchParams.get("developer"), events: [] });
+    });
+    expect((await payloadOf()).team).toEqual({ kind: "tenant", engineers: 1000 });
+  });
+
   it("says so when the manager's token has no team", async () => {
     serveWith({
       roster: { ...good, team: null, developers: [], client_versions: {}, withheld: 0 },
@@ -417,8 +436,16 @@ describe("fetchTeamReport: a roster that cannot be read", () => {
 
 describe("fetchTeamReport: events that cannot be read", () => {
   const page = { developer: "pam", events: [{ event: "x" }], next: "c-1" };
-  const pages = (body: unknown) => (url: URL) =>
-    url.searchParams.get("developer") === "pam" ? reply(body) : answer(DUNDER, url);
+  // The walk would end well after the first page, so only that page can be what is refused.
+  const firstPage = (body: unknown) => (url: URL) => {
+    if (url.searchParams.get("developer") !== "pam") return answer(DUNDER, url);
+    return reply(url.searchParams.has("after") ? { developer: "pam", events: [] } : body);
+  };
+
+  it("reads the page the refused ones are made from", async () => {
+    serveWith({ events: firstPage(page) });
+    expect((await payloadOf()).days).toBe(30);
+  });
 
   it.each([
     ["a list", []],
@@ -430,9 +457,18 @@ describe("fetchTeamReport: events that cannot be read", () => {
     ["an endless cursor", { ...page, next: "x".repeat(2049) }],
     ["a cursor on an empty page", { ...page, events: [] }],
     ["a page of events with no cursor", { ...page, next: undefined }],
-    ["the same cursor again", page],
   ])("refuses %s", async (_, body) => {
-    serveWith({ events: pages(body) });
+    serveWith({ events: firstPage(body) });
+    expect(await errorOf()).toBe(
+      "That endpoint did not answer with a Pheebs /insights/team/events report.",
+    );
+  });
+
+  it("refuses a cursor it has already followed", async () => {
+    serveWith({
+      events: (url) =>
+        url.searchParams.get("developer") === "pam" ? reply(page) : answer(DUNDER, url),
+    });
     expect(await errorOf()).toBe(
       "That endpoint did not answer with a Pheebs /insights/team/events report.",
     );
