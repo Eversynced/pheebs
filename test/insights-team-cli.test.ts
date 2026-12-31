@@ -1,14 +1,22 @@
 import { execFile } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { ALL_OFF, WINDOW_28, WINDOW_90, WITH_REPERTOIRE } from "./fixtures/team-insights.js";
+import {
+  answer,
+  DUNDER,
+  type Reply,
+  reply,
+  SCRANTON,
+  session,
+  type Team,
+} from "./fixtures/team-backend.js";
 
-// The built CLI against a stub backend over a real socket, so the request it makes is observed
+// The built CLI against a stub backend over a real socket, so the requests it makes are observed
 // rather than assumed. The stub is in-process, which is why the CLI is spawned asynchronously.
 
 const run = promisify(execFile);
@@ -19,13 +27,8 @@ let server: Server;
 let baseUrl: string;
 const homes: string[] = [];
 
-type Reply = { status: number; body: string };
-let reply: Reply;
+let respond: (url: URL) => Reply;
 let requests: { url: string; auth: string | undefined; method: string }[];
-
-function ok(payload: unknown): Reply {
-  return { status: 200, body: JSON.stringify(payload) };
-}
 
 function home(token: object | null): string {
   const dir = mkdtempSync(join(tmpdir(), "pheebs-team-home-"));
@@ -61,8 +64,9 @@ beforeAll(async () => {
       auth: req.headers.authorization,
       method: req.method ?? "",
     });
-    res.writeHead(reply.status, { "content-type": "application/json" });
-    res.end(reply.body);
+    const { status, body } = respond(new URL(req.url ?? "", baseUrl));
+    res.writeHead(status, { "content-type": "application/json" });
+    res.end(body);
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -77,19 +81,27 @@ afterAll(() => {
 
 beforeEach(() => {
   requests = [];
-  reply = ok(WINDOW_90);
+  respond = (url) => answer(DUNDER, url);
 });
 
-describe("pheebs insights --team: the request", () => {
-  it("GETs /insights/team with the stored token as a bearer credential", async () => {
+describe("pheebs insights --team: the requests", () => {
+  it("reads the roster and the events, and nothing else, with the stored token", async () => {
     await cli(manager, "insights", "--team");
-    expect(requests).toEqual([{ url: "/insights/team", auth: `Bearer ${TOKEN}`, method: "GET" }]);
+    expect(requests[0].url).toBe("/insights/team/roster");
+    expect(requests.length).toBeGreaterThan(1);
+    for (const { url, auth, method } of requests.slice(1)) {
+      expect(url).toMatch(/^\/insights\/team\/events\?developer=\w+&since=2026-01-29(&after=|$)/);
+      expect([auth, method]).toEqual([`Bearer ${TOKEN}`, "GET"]);
+    }
   });
 
-  it("passes the window through in either spelling and leaves it off by default", async () => {
+  it("passes the window through in either spelling", async () => {
     await cli(manager, "insights", "--team", "--days", "28");
     await cli(manager, "insights", "--days=7", "--team");
-    expect(requests.map((r) => r.url)).toEqual(["/insights/team?days=28", "/insights/team?days=7"]);
+    expect(requests.map((r) => r.url).filter((url) => url.includes("roster"))).toEqual([
+      "/insights/team/roster?days=28",
+      "/insights/team/roster?days=7",
+    ]);
   });
 
   it("refuses a bad window without calling out", async () => {
@@ -100,86 +112,108 @@ describe("pheebs insights --team: the request", () => {
   });
 
   it("still asks the backend when the cached role says engineer, because the backend decides", async () => {
-    reply = { status: 403, body: '{"error":"Forbidden"}' };
+    respond = () => reply({ error: "Forbidden" }, 403);
     await cli(engineer, "insights", "--team");
     expect(requests).toHaveLength(1);
   });
 
   it("leaves plain `insights` on /insights", async () => {
-    reply = ok({ days: 30, sections: {} });
+    respond = () => reply({ days: 30, sections: {} });
     await cli(manager, "insights");
-    expect(requests[0].url).toBe("/insights");
+    expect(requests.map((r) => r.url)).toEqual(["/insights"]);
   });
 });
 
 describe("pheebs insights --team: output", () => {
-  it("prints the raw payload byte-for-byte with --json", async () => {
-    reply = ok(WINDOW_90);
-    const { stdout, status } = await cli(manager, "insights", "--team", "--json");
-    expect(status).toBe(0);
-    expect(stdout.trimEnd()).toBe(reply.body);
-    expect(requests.map((r) => r.url)).toEqual(["/insights/team"]);
-  });
-
-  it("renders the 90-day payload", async () => {
-    const { stdout, status } = await cli(manager, "insights", "--team");
-    expect(status).toBe(0);
-    expect(stdout).toContain("Your team, last 90 days");
-    expect(stdout).toContain("Eversynced (tenant, 2 engineers)");
-    expect(stdout).toContain("Repertoire: this backend does not produce it");
-    expect(stdout).toMatch(/gustavo\s+50%/);
+  it("draws every team view from events alone", async () => {
+    const { stdout, stderr, status } = await cli(manager, "insights", "--team");
+    expect([status, stderr]).toEqual([0, ""]);
+    expect(stdout).toContain("Your team, last 30 days");
+    expect(stdout).toContain("Dunder Mifflin (tenant, 4 engineers)");
+    for (const view of [
+      "Adoption funnel",
+      "Practice heatmap",
+      "Team stats",
+      "Signals by engineer",
+      "Median movement",
+      "Wholesale watch",
+      "Dollar savings",
+      "Repair attribution",
+    ]) {
+      expect(stdout).toContain(view);
+    }
+    expect(stdout).toMatch(/Evals\s+0 \/ 4\s+0 \/ 4\s+1 \/ 4\s+3 \/ 4/);
+    expect(stdout).toMatch(/pam\s+100%/);
+    expect(stdout).toMatch(/Lines that shipped unchallenged\s+10 of 60\s+10 of 10/);
     expect(stdout).toContain("API list-price equivalent, estimated upper bound");
   });
 
-  it("renders the 28-day payload with the views that are off", async () => {
-    reply = ok(WINDOW_28);
+  it("draws a trend and a dollar figure where the events hold them", async () => {
+    respond = (url) => answer(SCRANTON, url);
     const { stdout } = await cli(manager, "insights", "--team");
-    expect(stdout).toContain("Median movement: not enough sessions yet to say anything");
-    expect(stdout).toContain("Wholesale watch: not enough sessions yet to say anything");
+    expect(stdout).toContain("Team median, weekly");
+    expect(stdout).toContain("Opportunity: $18.00");
+    expect(stdout).toContain("6 named, 2 withheld (opted out)");
   });
 
-  it("renders an enabled repertoire", async () => {
-    reply = ok(WITH_REPERTOIRE);
+  it("counts an opted-out developer and never names or asks for them", async () => {
     const { stdout } = await cli(manager, "insights", "--team");
-    expect(stdout).toContain("Adoption funnel");
-    expect(stdout).toContain("Insufficient data");
-    expect(stdout).toContain("Practice heatmap");
-    expect(stdout).toContain("Team stats");
-    expect(stdout).toMatch(/Slack\s+2 \/ 5\s+reads, writes/);
+    const json = await cli(manager, "insights", "--team", "--json");
+    expect(stdout).toContain("Engineers: 3 named, 1 withheld (opted out)");
+    expect(stdout + json.stdout).not.toContain("toby");
+    expect(requests.some((r) => r.url.includes("toby"))).toBe(false);
   });
 
-  it("renders each disabled view with its reason and no zeros", async () => {
-    reply = ok(ALL_OFF);
-    const { stdout } = await cli(manager, "insights", "--team");
-    expect(stdout).toContain("Adoption funnel: not enough sessions yet to say anything");
-    expect(stdout).toContain("Judgement signals: off: your tenant or you");
-    expect(stdout).not.toMatch(/\b0\b/);
-  });
-
-  it("ignores a section, a view and a key it does not know", async () => {
-    reply = ok({
-      ...WINDOW_90,
-      future_top_level: { a: 1 },
-      sections: {
-        ...WINDOW_90.sections,
-        retention: { enabled: true, rows: [1, 2] },
-        judgement_signals: { ...WINDOW_90.sections.judgement_signals, new_view: { enabled: true } },
-      },
-    });
-    const { stdout, status } = await cli(manager, "insights", "--team");
+  it("prints the computed report with --json", async () => {
+    const { stdout, status } = await cli(manager, "insights", "--team", "--json");
     expect(status).toBe(0);
-    expect(stdout).toContain("Signals by engineer");
-    expect(stdout).not.toMatch(/retention|new_view|future/);
+    const report = JSON.parse(stdout);
+    expect(Object.keys(report)).toEqual(["days", "team", "sections"]);
+    expect(report.team).toEqual({ kind: "tenant", engineers: 4, name: "Dunder Mifflin" });
+    expect(Object.keys(report.sections)).toEqual(["repertoire", "judgement_signals"]);
+    expect(report.sections.judgement_signals.signals_by_engineer.engineers_withheld).toBe(1);
+  });
+
+  it("leaves nothing of what it read on disk", async () => {
+    const fresh = home({ token: TOKEN, id: "tok-1", developer: "michael", role: "manager" });
+    const files = () =>
+      readdirSync(fresh, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map(({ parentPath, name }) => [name, readFileSync(join(parentPath, name), "utf-8")])
+        .sort();
+    const before = files();
+    await cli(fresh, "insights", "--team");
+    expect(files()).toEqual(before);
+  });
+
+  it("prints no control character a handle, a repo or the team's name carries", async () => {
+    const evil = "\u001b]52;c;AAAA\u0007\u009b2J\r\u202e";
+    const team: Team = {
+      ...DUNDER,
+      developers: { [`pam${evil}`]: session("p-1", 2, { codebase: `dunder/api${evil}` }) },
+    };
+    respond = (url) => {
+      const res = answer(team, url);
+      return { ...res, body: res.body.replace("Dunder Mifflin", "Dunder\\u001b[2J\\u202e") };
+    };
+    for (const args of [[], ["--json"]]) {
+      const { stdout, status } = await cli(manager, "insights", "--team", ...args);
+      expect(status).toBe(0);
+      expect(stdout).toContain("pam");
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: the characters under test
+      expect(stdout).not.toMatch(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u202e]/);
+    }
   });
 });
 
 describe("pheebs insights --team: refusals", () => {
   async function fail(status: number, body = '{"error":"x"}') {
-    reply = { status, body };
+    respond = () => ({ status, body });
     const result = await cli(manager, "insights", "--team");
     expect(result.status).toBe(1);
     expect(result.stdout).toBe("");
-    expect(result.stdout + result.stderr).not.toContain(TOKEN);
+    expect(result.stderr).toMatch(/^pheebs: .*\n$/);
+    expect(result.stderr).not.toContain(TOKEN);
     return result.stderr;
   }
 
@@ -195,13 +229,19 @@ describe("pheebs insights --team: refusals", () => {
   });
 
   it("reports a 404 as a route this backend does not serve", async () => {
-    expect(await fail(404)).toContain("This backend does not serve /insights/team.");
+    expect(await fail(404)).toContain("This backend does not serve /insights/team/roster.");
   });
 
   it("reports the status for a 500 without leaking the body", async () => {
     const stderr = await fail(500, "relation dev_tokens does not exist");
     expect(stderr).toContain("The backend answered 500.");
     expect(stderr).not.toContain("dev_tokens");
+  });
+
+  it("answers a malformed and an oversized response in one line", async () => {
+    expect(await fail(200, "<html>")).toContain("not JSON");
+    expect(await fail(200, '{"days":30,"sections":{}}')).toContain("did not answer with a Pheebs");
+    expect(await fail(200, "x".repeat(5 * 1024 * 1024))).toContain("too large");
   });
 
   it("names a missing token rather than calling out", async () => {

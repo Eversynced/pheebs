@@ -232,7 +232,7 @@ Spawn events never feed Artifacts. A custom sub-agent definition is an artifact 
 
 EV1 stays 🟡 by nature: shell commands are an open world, so the keyword table undercounts newer and bespoke runners. It undercounts, it never fabricates, and Layer 2's verification coverage runs on the same intent table. The boundary in one sentence: **Layer 1 counts whether a practice occurs, Layer 2 rates the judgement behind what ships, on both the output and the input side.** Same events, different math.
 
-**Claude Code on Windows is not yet established for EV1, EV4 and EV5.** There, Claude Code runs shell commands through a tool named `PowerShell`, which clients up to 1.1.0 tagged `other` every time, so those versions cannot emit the `test_run` or `vcs_action` these practices read. Later clients classify `PowerShell` like `Bash`, but the field carrying the command, `tool_input.command`, has not been confirmed on that tool. Until it is, a Windows Claude Code engineer reads *Insufficient data* on these three practices, never Unobserved, under the third *Insufficient data* condition in [the model](./ai-proficiency-model.md#windows-and-placement). Evidence: the 2026-10-05 PowerShell entry in [`spike-findings-ledger.md`](./spike-findings-ledger.md).
+**Claude Code on Windows is not yet established for EV1, EV4 and EV5.** There, Claude Code runs shell commands through a tool named `PowerShell`, which clients up to 1.1.0 tagged `other` every time, so those versions cannot emit the `test_run` or `vcs_action` these practices read. Later clients classify `PowerShell` like `Bash`, but the field carrying the command, `tool_input.command`, has not been confirmed on that tool. Until it is, a Windows Claude Code engineer reads *Insufficient data* on these three practices, never Unobserved, under the third *Insufficient data* condition in [the model](./ai-proficiency-model.md#windows-and-placement). Events carry no platform, so the team report applies this to an engineer whose events hold a `PowerShell` call; one on Windows with no such call is judged like anyone else. Evidence: the 2026-10-05 PowerShell entry in [`spike-findings-ledger.md`](./spike-findings-ledger.md).
 
 ### Context management (CX)
 
@@ -332,15 +332,15 @@ not a sixth signal; see [How repair attribution is read](#how-repair-attribution
 | Pushback rate | `prompt_intent` on classified prompts | Contract-only on the backend. This repo captures the facts; a backend computes the rate, and `insights --local` computes it from locally labeled prompts. |
 | Refinement-to-repair ratio | `prompt_intent` on classified follow-up prompts | Contract-only on the backend. This repo captures the facts; a backend computes the ratio, and `insights --local` computes it from locally labeled prompts. |
 | Wholesale-accept rate | `tool_intent = edit` events, `prompt_intent` and `requests_verification` on the session's prompts, and `lines_changed` on each edit as the weight | Contract-only for the rate on the backend. A backend computes detection and the lines-weighted metric, gated behind the classifier gate, and `insights --local` computes it from locally labeled prompts. Claude Code only. |
-| Model-fit rate | `task_scope` on classified task and repair prompts (emitted beside `prompt_intent`); a scope-to-class map maintained by the backend; complete sessions only | Captured. This repo emits the fact; a backend computes the verdict, and `insights --local` computes it from locally labeled prompts and the usage read from transcripts. |
+| Model-fit rate | `task_scope` on classified task and repair prompts (emitted beside `prompt_intent`); a scope-to-class map; complete sessions only | Captured. This repo emits the fact; a backend computes the verdict, and `insights --local` computes it from locally labeled prompts and `insights --team` from any labeled prompt, both with the usage read from transcripts. |
 
 Model-fit is judged only over **complete** sessions, where every task and repair prompt carries
 a known scope and no prompt went unclassified because classification was gated or failed, so an
 incomplete session leaves the denominator rather than lowering the recommendation. The
-scope-to-class map is a backend judgement and never ships in the client. The cost rendering of
-the fit gap, in the engineer and team views and priced from `model_fit` in the
-`judgement_signals` section of `/insights`, is a rendering of this signal, not a signal of its
-own; prices never enter the model. The full definition is under
+scope-to-class map belongs to whoever computes the report: a backend for `/insights`,
+`@eversynced/pheebs-core` for the local and team reports. The cost rendering of the fit gap, in the
+engineer and team views, is a rendering of this signal, not a signal of its own; prices never enter
+the model. The full definition is under
 [How model fit is judged](#how-model-fit-is-judged) below.
 
 The one capture-side piece is prompt classification: the client labels Claude Code prompts itself,
@@ -401,7 +401,9 @@ When prompt classification is disabled the prompt event carries no `prompt_inten
 The classifier is revised: its prompt, its model, its execution backend, the class set, or the
 flag definition. So `classifier_version` goes along with every label.
 
-No signal derived from the labels surfaces before the classifier clears a validation gate.
+`insights --team` counts a label whichever version wrote it, because a team's clients update at
+different times. Everywhere else, no signal derived from the labels surfaces before the classifier
+clears a validation gate.
 The bar is macro F1 of at least 0.802 over the six classes. The flag is scored separately,
 at 0.80 precision and recall, and a flag failure holds only the flag's consumers while the
 six labels ship. A version bump re-runs the gate.

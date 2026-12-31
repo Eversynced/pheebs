@@ -52,7 +52,7 @@ export function readStoredToken(): StoredToken | undefined {
 
 /**
  * Courtesy only: whether to mention `--team`. A value edited by hand in `~/.pheebs/` gains
- * nothing, since `/insights/team` checks the role again on every call.
+ * nothing, since the team routes check the role again on every call.
  */
 export function isCachedManager(): boolean {
   return readStoredToken()?.role === "manager";

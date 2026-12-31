@@ -3,10 +3,11 @@ import { hasBackend } from "../backend-config.js";
 import { COMPATIBLE_LOCAL_VERSIONS } from "../classify-local.js";
 import { resolveLogPath } from "../config.js";
 import { renderExplain } from "../explain.js";
-import { fetchInsights, fetchTeamInsights } from "../insights.js";
+import { fetchInsights } from "../insights.js";
 import { DEFAULT_DAYS, readLogRows } from "../insights-local.js";
 import { escapeControlChars, normalize } from "../insights-normalize.js";
 import { type RenderOptions, renderInsights } from "../insights-render.js";
+import { fetchTeamReport } from "../insights-team.js";
 import { normalizeTeam } from "../insights-team-normalize.js";
 import { renderTeamInsights } from "../insights-team-render.js";
 import { LOCAL_ENDPOINT, readLocalUsage, usageEndpoint } from "../local-usage.js";
@@ -125,13 +126,18 @@ export async function runInsights(args: string[]): Promise<void> {
     return;
   }
 
+  if (parsed.team) {
+    await runTeam(parsed.days, parsed.json);
+    return;
+  }
+
   // Without a backend the log is the only source there is, so it is read rather than refused.
-  if (!parsed.team && (parsed.local || !hasBackend())) {
+  if (parsed.local || !hasBackend()) {
     await runLocal(parsed.days ?? DEFAULT_DAYS, parsed.json);
     return;
   }
 
-  const result = await (parsed.team ? fetchTeamInsights : fetchInsights)(parsed.days);
+  const result = await fetchInsights(parsed.days);
   if (!result.ok) {
     console.error(`pheebs: ${result.error}`);
     process.exit(1);
@@ -147,10 +153,22 @@ export async function runInsights(args: string[]): Promise<void> {
   }
 
   const opts = resolveRenderOptions(process.env, process.platform, process.stdout.columns);
-  const lines = parsed.team
-    ? renderTeamInsights(normalizeTeam(result.payload), opts)
-    : renderInsights(normalize(result.payload), opts);
-  console.log(lines.join("\n"));
+  console.log(renderInsights(normalize(result.payload), opts).join("\n"));
+}
+
+async function runTeam(days: number | undefined, json: boolean): Promise<void> {
+  const result = await fetchTeamReport(days);
+  if (!result.ok) {
+    console.error(`pheebs: ${result.error}`);
+    process.exit(1);
+  }
+  if (json) {
+    // The names in it are the backend's, and `JSON.stringify` leaves a C1 control raw.
+    process.stdout.write(`${escapeControlChars(JSON.stringify(result.payload, null, 2))}\n`);
+    return;
+  }
+  const opts = resolveRenderOptions(process.env, process.platform, process.stdout.columns);
+  console.log(renderTeamInsights(normalizeTeam(result.payload), opts).join("\n"));
 }
 
 function runExplain(term: string | undefined): void {

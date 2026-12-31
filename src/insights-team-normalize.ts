@@ -1,10 +1,11 @@
-// The boundary for `/insights/team`, on the same terms as `normalize` for `/insights`: the response
-// is untrusted, and everything that defends against that lives here. It reuses that module's
+// The boundary for the team report, on the same terms as `normalize` for `/insights`. The report is
+// computed on this machine, but the names in it are a backend's, so it is untrusted all the same,
+// and everything that makes it safe to draw lives here. It reuses that module's
 // primitives so a string, a count or a trend is cleaned one way on both routes. What comes out is
 // a structure the team renderer can be total over without guarding anything itself.
 //
-// Two rules from the contract shape it. The section map and the views inside a section are both
-// open: an unrecognized key is ignored, and an absent view is "this backend does not produce it",
+// Two rules shape it. The section map and the views inside a section are both
+// open: an unrecognized key is ignored, and an absent view is "the report does not carry it",
 // never "disabled". And availability is per view, so a view that is off keeps its reason rather
 // than collapsing to an empty table that reads as a zero.
 
@@ -35,7 +36,7 @@ export interface FunnelRow {
   unobserved?: number;
   adopted?: number;
   recurring?: number;
-  /** Present only when the backend sends it, which the contract allows beside the other three. */
+  /** Undefined when the report does not carry it. */
   insufficientData?: number;
 }
 
@@ -72,7 +73,7 @@ export interface Column {
 export interface ByEngineer {
   columns: Column[];
   engineers: { developer: string; cells: (number | undefined)[] }[];
-  /** Undefined when the backend sent an empty median, which is not a row of zeros. */
+  /** Undefined when the report has an empty median, which is not a row of zeros. */
   median?: (number | undefined)[];
   named?: number;
   withheld?: number;

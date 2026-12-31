@@ -160,17 +160,19 @@ contract, never a driver of the schema. It reads the stored events and composes
 them. A field that only makes sense to one consumer's scoring model does not
 belong in an event.
 
-One integration point exists for consumers that need more than stored rows. Prompt labels are not
+Two integration points exist for consumers that need more than stored rows. Prompt labels are not
 one: the client writes `prompt_intent` itself, through the developer's own `claude -p`.
 
 - **`/insights`**, an optional backend route for a consumer that computes
   repertoire or judgement-signal sections over the stored events.
+- **`/insights/team/roster` and `/insights/team/events`**, optional and manager-only: they serve a
+  team's stored events back, for a client that computes the team report itself.
 
 Both are described in [`backend-contract.md`](./backend-contract.md).
 
 The client is a consumer too: `pheebs insights` computes the repertoire and the judgement signals
-from the local log, with no backend (see
-[the README](../README.md#local-and-backend-reports)).
+from the local log, with no backend, and `pheebs insights --team` computes a team's from the events
+a backend serves (see [the README](../README.md#local-and-backend-reports)).
 
 ## Composing events into metrics
 

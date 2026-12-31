@@ -105,4 +105,5 @@ export const ingestUrl = (base = baseUrl()): string => `${base}/ingest`;
 export const ingestBatchUrl = (base = baseUrl()): string => `${base}/ingest/batch`;
 export const validateUrl = (): string => `${baseUrl()}/validate-token`;
 export const insightsUrl = (): string => `${baseUrl()}/insights`;
-export const teamInsightsUrl = (): string => `${baseUrl()}/insights/team`;
+export const teamRosterUrl = (): string => `${baseUrl()}/insights/team/roster`;
+export const teamEventsUrl = (): string => `${baseUrl()}/insights/team/events`;

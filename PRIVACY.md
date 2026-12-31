@@ -237,10 +237,11 @@ and the event carries no `prompt_intent` field at all.
 ## The insights command
 
 With a backend configured, `pheebs insights` makes one authenticated `GET /insights` to it and
-renders the report in your terminal ([`src/insights.ts`](./src/insights.ts)). It is the only
-outbound request that reads rather than writes: no event is emitted, no hook path runs, and
-nothing is added to `~/.pheebs/logs/`. The response is held in memory for as long as it takes to
-print it.
+renders the report in your terminal ([`src/insights.ts`](./src/insights.ts)). With `--team`, a
+manager's command reads the team's roster and events instead (see
+[What a manager can read](#what-a-manager-can-read)). These are the only outbound requests that read rather than write:
+no event is emitted, no hook path runs, and nothing is added to `~/.pheebs/logs/`. The response is
+held in memory for as long as it takes to print it.
 
 With no backend endpoint set, or with `--local`, the command makes no request at all. It reads
 `~/.pheebs/logs/` and computes the repertoire, the judgement signals, the token counts and
@@ -250,6 +251,32 @@ What it reads is held in memory to count. When the log is the source, meaning no
 no token, it also adds the token counts and model ids it reads from the transcripts of finished
 sessions to the log, as `session_token_usage` rows. With an endpoint and a token set, the background
 process has already written them and `--local` adds nothing.
+
+## What a manager can read
+
+This applies when your events go to a team or self-hosted backend that serves the team routes of
+[the contract](./docs/backend-contract.md#team-events-optional-manager-only). Out of the box, no
+event is sent to any backend, so there is nothing to read.
+
+- **A manager can read your events one by one** where the backend serves team events, under your
+  developer name, with their timestamps, going back up to about a year. The team roster also gives
+  them each AI tool and Pheebs version you used, with the first day each was seen, over all your
+  history. The event fields are the ones listed as `TeamEvent` in [`openapi.yaml`](./openapi.yaml):
+  tags, counts, token totals and model ids, and names such as the codebase (repo or folder,
+  including any other repo your hooks run in), tools and MCP methods, custom agents, slash commands
+  or skills, and MCP servers. Prompt labels are included, labels from local classification among
+  them.
+- **A manager can also see your practice states and judgement signals by name**, computed from
+  those events on their machine ([`src/insights-team.ts`](./src/insights-team.ts)). The command holds
+  what it reads in memory and writes none of it to disk.
+- **Never your prompt text.** No event carries it.
+- **If you opted out, none of your events are served.** The manager sees only how many developers
+  opted out. The client still sends your events, and the backend may drop them or keep them without
+  serving them. Opting out does not take back what a manager already fetched. A manager who knows who is on
+  the team, or who compares two rosters, can tell who opted out.
+
+The client cannot enforce this: it is what the contract requires of a backend. Whoever runs the
+backend can see everything it stores, so ask them.
 
 ## See it for yourself
 

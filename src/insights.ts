@@ -1,4 +1,4 @@
-import { hasBackend, insightsUrl, teamInsightsUrl } from "./backend-config.js";
+import { hasBackend, insightsUrl } from "./backend-config.js";
 import { readStoredToken } from "./token.js";
 
 // A developer is waiting at a prompt for this, so it self-bounds rather than hanging on a
@@ -43,41 +43,47 @@ export async function readCapped(
   return new TextDecoder().decode(merged);
 }
 
-interface Route {
+export interface Route {
   url: () => string;
   path: string;
   /** What a 403 means here. `/insights` has no role check, so a 403 reads as a rejected token. */
   forbidden: string;
+  /** What a 404 means where it does not mean the route is unserved. */
+  notFound?: string;
 }
 
 const REJECTED = "Your token was rejected. Re-run `pheebs config set token <token>`.";
 
 const OWN: Route = { url: insightsUrl, path: "/insights", forbidden: REJECTED };
 
-// 403 is distinct from 401 on purpose: sending a manager off to fix a token that is fine would be
-// a loop with no end, and an engineer cannot fix this by setting a different token themselves.
-const TEAM: Route = {
-  url: teamInsightsUrl,
-  path: "/insights/team",
-  forbidden:
-    "Team views are for managers, and this token is not a manager's. Ask an admin for a manager token.",
-};
+export function wrongShape(route: Route): string {
+  return `That endpoint did not answer with a Pheebs ${route.path} report.`;
+}
+
+function refusal(status: number, route: Route): string {
+  if (status === 401) return REJECTED;
+  if (status === 403) return route.forbidden;
+  if (status === 404 && route.notFound) return route.notFound;
+  if (status === 404 || status === 405) return `This backend does not serve ${route.path}.`;
+  if (status >= 300 && status < 400) {
+    return `The backend redirected. Point \`base-url\` at the host that serves ${route.path}.`;
+  }
+  return `The backend answered ${status}.`;
+}
+
+export function fetchInsights(days?: number): Promise<InsightsFetch> {
+  return getReport(OWN, days === undefined ? {} : { days: String(days) });
+}
 
 /**
- * `GET /insights` with the stored token. Every failure comes back as a message for the caller to
- * print rather than an exception, because the distinction a developer needs is which of the
- * reachable problems they have, not a stack trace.
+ * One `GET` with the stored token. Every failure comes back as a message for the caller to print
+ * rather than an exception, because the distinction a developer needs is which of the reachable
+ * problems they have, not a stack trace.
  */
-export function fetchInsights(days?: number): Promise<InsightsFetch> {
-  return fetchReport(OWN, days);
-}
-
-/** `GET /insights/team`, which only a manager's token is answered. */
-export function fetchTeamInsights(days?: number): Promise<InsightsFetch> {
-  return fetchReport(TEAM, days);
-}
-
-async function fetchReport(route: Route, days?: number): Promise<InsightsFetch> {
+export async function getReport(
+  route: Route,
+  params: Record<string, string>,
+): Promise<InsightsFetch> {
   if (!hasBackend()) {
     return {
       ok: false,
@@ -95,7 +101,7 @@ async function fetchReport(route: Route, days?: number): Promise<InsightsFetch> 
   }
 
   const url = new URL(route.url());
-  if (days !== undefined) url.searchParams.set("days", String(days));
+  for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
 
   // The signal owns its own timer, which fires once and never holds the process open.
   const signal = AbortSignal.timeout(INSIGHTS_TIMEOUT_MS);
@@ -108,20 +114,7 @@ async function fetchReport(route: Route, days?: number): Promise<InsightsFetch> 
       headers: { Authorization: `Bearer ${stored.token}` },
     });
 
-    if (res.status === 401) return { ok: false, error: REJECTED };
-    if (res.status === 403) return { ok: false, error: route.forbidden };
-    if (res.status === 404 || res.status === 405) {
-      return { ok: false, error: `This backend does not serve ${route.path}.` };
-    }
-    if (res.status >= 300 && res.status < 400) {
-      return {
-        ok: false,
-        error: `The backend redirected. Point \`base-url\` at the host that serves ${route.path}.`,
-      };
-    }
-    if (!res.ok) {
-      return { ok: false, error: `The backend answered ${res.status}.` };
-    }
+    if (!res.ok) return { ok: false, error: refusal(res.status, route) };
 
     // The raw body is kept so `--json` can print exactly what arrived, key order included.
     const body = await readCapped(res);
@@ -141,10 +134,7 @@ async function fetchReport(route: Route, days?: number): Promise<InsightsFetch> 
     // Any JSON at all would otherwise render as a clean, plausible, empty report, so a `base-url`
     // pointed at an unrelated endpoint would look like a working backend that computes nothing.
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-      return {
-        ok: false,
-        error: `That endpoint did not answer with a Pheebs ${route.path} report.`,
-      };
+      return { ok: false, error: wrongShape(route) };
     }
     return { ok: true, payload: parsed, body };
   } catch {

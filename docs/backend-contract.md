@@ -5,10 +5,10 @@ its report on the developer's machine; that report is described in the
 [README](../README.md#local-and-backend-reports) and in
 [`@eversynced/pheebs-core`](https://github.com/Eversynced/pheebs-core), not here. This document is
 for someone who wants one anyway: the client holds a base URL and a per-developer token, nothing
-else, and anything that answers the two required routes is a Pheebs backend. Three more are
-optional: `/ingest/batch`, which takes queued events in bulk, and two read by `pheebs insights`:
-`/insights`, the engineer's own report, and `/insights/team`, the same model across a team for a
-manager. A fourth, `/otel`, is deprecated.
+else, and anything that answers the two required routes is a Pheebs backend. The others are
+optional: `/ingest/batch`, which takes queued events in bulk; `/insights`, the engineer's own
+report; and `/insights/team/roster` with `/insights/team/events`, which serve a manager the team's
+events to compute the team report from. `/otel` is deprecated.
 
 [`openapi.yaml`](../openapi.yaml) at the repo root is the normative schema, and
 [`examples/backend-node/`](../examples/backend-node/) is a working implementation
@@ -26,7 +26,8 @@ Read it before implementing, because three of these are easy to get backwards.
 | `POST /validate-token` | none | Yes, at token-set time |
 | `POST /otel/v1/{traces,metrics,logs}` | `Bearer <token>` | No. Deprecated, optional |
 | `GET /insights` | `Bearer <token>` | Optional, read by `pheebs insights` |
-| `GET /insights/team` | `Bearer <token>`, manager | Optional, read by `pheebs insights --team` |
+| `GET /insights/team/roster` | `Bearer <token>`, manager | Optional, read by `pheebs insights --team` |
+| `GET /insights/team/events` | `Bearer <token>`, manager | Optional, served with the roster |
 
 Every route answers `405` on a wrong method rather than `404`. Most frameworks conflate the two
 unless told otherwise, which leaves a caller unable to tell an unknown path from a wrong verb.
@@ -113,8 +114,8 @@ Contract 1.11.0 narrows the client to Claude Code, which always sends `ai_tool: 
 Nothing is removed from the schema: a backend may still receive `ai_tool` values `cursor` and
 `codex`, the events `tool_invoked`, `compaction_completed` and `permission_requested`, and the
 properties `rule_attachment_count`, `fast_mode`, `status`, `failure_type`, `permission_type`,
-`approved`, `conversation_id` and `generation_id` (each marked `deprecated: true`) from an older
-client, or from an event queued before the upgrade. A backend that validates strictly should keep
+`approved`, `conversation_id`, `generation_id` and `is_parallel_worker` (each marked
+`deprecated: true`) from an older client, or from an event queued before the upgrade. A backend that validates strictly should keep
 accepting them. `artifact_type` keeps `codex_skills` and `cursor_commands`, which describe files in
 a repository, not the agent in use.
 
@@ -126,6 +127,19 @@ developer's own `claude -p`, and sends a backend only the label, on the prompt e
 written for 1.12.0 needs no change to stay conformant, and can keep the route while older clients
 still call it. It also deprecates `prompt_collection` on `/validate-token`, which current clients
 ignore.
+
+Contract 1.14.0 keeps opted-out developers out of the medians and the `repair_attribution` sum on
+`/insights/team`, and counts every one of them in `engineers_withheld`, whatever window was asked
+for. No route or property changes shape.
+
+Contract 1.15.0 adds `/insights/team/roster` and `/insights/team/events`, both optional, and removes
+`/insights/team`, the report computed by the backend: see
+[team events](#team-events-optional-manager-only). A backend can keep that route while older clients
+still call it; current clients never do, and compute the report from the two new routes. The roster says
+when each developer was first seen on each client version, and the client picks how far back to read
+events. No team figure reads the events of a developer who opted out, nor does
+`team_median` on `/insights`. It also declares `run_in_background`, `lines_changed` and the deprecated
+`is_parallel_worker`, which clients already send or older ones sent.
 
 ## Prompt labels
 
@@ -178,7 +192,7 @@ allowed, `id`, `developer`, `tenant`, `role`, `opt_out`, and on rejection a `rea
 ignore it.
 
 `role` is `engineer` or `manager`, and it is **display only on every route**. The client caches it
-to decide whether to offer `pheebs insights --team`; `/insights/team` resolves the role from the
+to decide whether to offer `pheebs insights --team`; every team route resolves the role from the
 token's own record on every call regardless. Absent means `engineer`, so a backend with no notion
 of roles hands out no team views.
 
@@ -186,7 +200,7 @@ of roles hands out no team views.
 classification, which runs on the developer's machine where no backend can refuse them. The client
 caches it and narrows it only: an opt-out reaches the machine on revalidation, and an opt-in waits
 for `pheebs config set token`. It does not suppress ingest. If you mean to stop capture for a
-developer, enforce it server-side.
+developer, enforce it server-side. The team routes withhold an opted-out developer on the backend.
 
 **A 5xx is not a verdict.** The client treats it as "backend unreachable" and degrades offline,
 preserving any identity it had already resolved. A `4xx` is a real rejection and the token is not
@@ -290,7 +304,9 @@ answer for a developer with too few sessions, and must never be rendered as a ze
 
 **The caller's own data, never anyone else's.** Identity comes from the token, as on
 `/validate-token`. No peer comparison, no leaderboard. The one exception is `team_median` on a
-judgement signal, which answers "is this normal here" without naming anyone.
+judgement signal, which answers "is this normal here" without naming anyone. It leaves opted-out
+developers out, by the same definition as [the team routes](#team-events-optional-manager-only):
+otherwise a manager's own report would move with a withheld developer's activity.
 
 ### The `repertoire` section
 
@@ -392,115 +408,125 @@ only Claude Code emits that telemetry. For a developer whose log has no such ses
 nothing to compute, and `available: false` with `insufficient_data` beats a report of zeros, which
 reads as "you saved nothing" rather than "we cannot see this".
 
-## `/insights/team` (optional, manager-only)
+## Team events (optional, manager-only)
 
-`GET /insights/team?days=30` with a manager's token. Same shape as `/insights` with one addition,
-the cohort it answered for:
+Two reads a client computes the team report from, with
+[`@eversynced/pheebs-core`](https://github.com/Eversynced/pheebs-core). The backend stores events,
+serves them by team and decides who is served; it computes no view.
+
+`GET /insights/team/roster?days=30` says who the events cover:
 
 ```json
 {
+  "as_of": "2026-03-31T12:00:00.000Z",
   "days": 30,
-  "team": { "kind": "tenant", "engineers": 9, "name": "Dunder Mifflin" },
-  "sections": {
-    "repertoire": {
-      "enabled": true,
-      "adoption_funnel": {
-        "enabled": true,
-        "practices": [{ "name": "Models", "unobserved": 2, "adopted": 2, "recurring": 5 }]
-      },
-      "practice_heatmap": {
-        "enabled": true,
-        "competencies": ["Models", "Artifacts"],
-        "engineers": [
-          { "developer": "michael", "competencies": [
-            { "name": "Models", "state": "recurring" },
-            { "name": "Artifacts", "state": "recurring" }
-          ] }
-        ],
-        "engineers_named": 8,
-        "engineers_withheld": 1
-      },
-      "team_stats": { "enabled": false, "reason": "not_implemented" }
-    },
-    "judgement_signals": {
-      "enabled": true,
-      "signals_by_engineer": {
-        "enabled": true,
-        "signals": [{ "key": "model_fit", "unit": "share" }],
-        "engineers": [{ "developer": "michael", "signals": [{ "key": "model_fit", "value": 0.78 }] }],
-        "median": [{ "key": "model_fit", "value": 0.55 }],
-        "engineers_named": 8,
-        "engineers_withheld": 1
-      },
-      "dollar_savings": { "enabled": false, "reason": "not_implemented" }
-    }
-  }
+  "team": { "kind": "tenant", "engineers": 3, "name": "Dunder Mifflin" },
+  "developers": ["jim", "pam"],
+  "client_versions": {
+    "jim": [],
+    "pam": [
+      { "ai_tool": "claude_code", "version": "1.3.0", "first_day": "2025-11-04" },
+      { "ai_tool": "claude_code", "version": "1.4.0", "first_day": "2026-03-02" }
+    ]
+  },
+  "withheld": 1
 }
 ```
 
-**Why a separate route rather than a mode on `/insights`.** `/insights` promises the caller's own
-data and nothing else, in this document and in the schema. Two of the eight team views name
-individuals. Adding a mode would have made that promise conditional on a query parameter, and a
-promise with an exception in it is not one a reader can rely on. The naming lives behind its own
-path, its own role check and its own status code instead, so each route says one true thing.
+`GET /insights/team/events?developer=pam&since=2026-01-29` returns one developer's events:
 
-**Manager-only, enforced on the backend, every call.** The role lives on the token's record, and
-the route resolves it the same way it resolves identity. Nothing the developer controls on their
-machine grants it: not the cached `role` from `/validate-token`, not a config key, not a flag. The
-client hiding `--team` from an engineer is a courtesy, and you should assume a client that does not.
+```json
+{
+  "developer": "pam",
+  "events": [
+    {
+      "timestamp": "2026-03-20T10:00:00.000Z",
+      "event": "tool_use_completed",
+      "session_id": "s-1",
+      "ai_tool": "claude_code",
+      "codebase": "dunder/api",
+      "version": "1.4.0",
+      "tool_name": "Bash",
+      "tool_intent": "test_run"
+    }
+  ],
+  "next": "q7Lm2xTzR4aVbN9c"
+}
+```
 
-A backend that serves this route but has no way to mark a token a manager answers `403` to every
-caller, which is right rather than a gap — no token on it is a manager's. One that does not serve
-team views at all answers `404`, and the client reports an unavailable route. Both beat `401`,
-which sends a manager off to fix a token that is fine.
+**The window.** `days` is clamped and reported as on `/insights`. A client takes `as_of` as its
+"today", so both sides agree on the window. The client picks `since` on the events route, which may
+not be after today, nor more than 367 days before it. The reference client asks for what its views
+need: the window before this one for the wholesale watch, and the 28-day repertoire window. It goes
+at most 366 days back from `as_of`, so a midnight between the roster and the last page still fits.
+A client whose history does not reach a view's window leaves that comparison out rather than
+reading it short.
 
-**Who appears by name.** A developer with `opt_out` set is never a row in `practice_heatmap` or
-`signals_by_engineer`. They still count everywhere that names nobody — the funnel, the team stats,
-and the medians — because dropping them from an aggregate misstates the team without protecting
-anyone. Those two views carry `engineers_named` and `engineers_withheld` so a manager can tell a
-nine-row table over a team of nine from the same table over a team of twelve. `engineers_withheld`
-is a count and never a list; naming who was withheld defeats withholding them.
+**Client versions.** `client_versions` has a key for every handle in `developers`, never a withheld
+developer. Each entry's `first_day` is the UTC day of the earliest event `timestamp` with that
+`ai_tool` and `version`, sent with any token the developer holds or held in the tenant, over all their
+history and not only `days`: events fetched from `since` on cannot show when a version was first used.
+There is one entry per distinct `ai_tool` and `version`, sorted by `ai_tool`, then `version`, compared
+as strings, and a developer with none gets `[]`.
 
-Note what that means for the median on `signals_by_engineer`: it is computed over the whole cohort,
-not over the rows shown. It answers "is this normal here", and a median over a filtered team
-answers a different question while looking identical.
+**Paging.** A page holds at most 1000 events, in a stable order the backend chooses. Pass `next`
+back as `after` until a page arrives without one, which is an empty page; a short page does not end the
+walk. An event stored during a walk may or may not be served, and a session that began before
+`since` is served only from `since` on.
 
-**Availability is per view, not just per section.** The eight views do not cost the same to build.
-`practice_heatmap` needs the event stream; `signals_by_engineer` needs classifier labels;
-`dollar_savings` needs a price table and per-session token counts on top of those. Each view
-carries its own `enabled` and `reason`, so a backend reports the seven it can rather than dropping
-the section. The same three reasons apply, and `insufficient_data` still must never render as a
-zero.
+**The cursor reveals nothing.** `next` is opaque and belongs to the developer it was issued for.
+It must carry nothing about other developers' rows, so never hand out a global row id or any
+position in the whole store: a manager could send values of their own, find where each served
+event sits, and read the gaps as other developers' activity, opted-out developers' included.
+Encoding an id is not enough if the client can decode it. An `after` that was not issued for
+this developer gets `400`, without reading events.
 
-**Parts, not percentages**, as everywhere else here. `adoption_funnel` sends three engineer counts
-per practice, not a recurring share, and may add a fourth, `insufficient_data`, for engineers whose
-state cannot be judged yet, so the rows sum to `engineers`. `team_stats` sends counts against stated denominators —
-`team.engineers` for the reuse stats, its own `repos` for the repo stats. `wholesale_watch` sends
-unchallenged over total for this window and the one before, rather than two shares and a delta: a
-share that moved from 31% to 38% over a shrinking team is not the movement those numbers suggest.
+**Only the fields the report reads.** The schema lists them (`TeamEvent`). Anything else the
+backend stores for an event stays there, and a null or empty value is left off rather than sent.
+On `prompt_submitted`, so is a `command_name` that is not a bare name (at most 100 letters,
+digits, `_`, `.`, `:` or `-`), since older clients could record a path fragment there.
+The prompt labels (`prompt_intent`, `task_scope`, `requests_verification` and
+`classifier_version`) are served for every developer the roster names. Opted-out developers are
+never served.
 
-`dollar_savings` is the exec rendering of `model_fit`, not a dimension beside it, and it carries
-the same `basis` under the same rule: render it next to every figure. Its `coverage` splits the
-window four ways — complete, incomplete, no telemetry, unpriced — and they do not collapse into
-each other. A session with no usage telemetry is not a session whose model is missing from your
-price table; the first is a gap in what reached you, the second is one you can close this afternoon.
+**Who is served.** A developer's events are the ones sent with a token they hold or held in the
+manager's tenant, never another tenant's. Opted-out developers' events are never served, they are never a row, and they
+add nothing to the team stats, the medians or the sums. The roster only counts them, in `withheld`,
+and the report shows that count in `team.engineers` and as the funnel's `insufficient_data`. A developer is withheld when any token they have held in the tenant, revoked ones
+included, has `opt_out`, so a new token does not start naming them again. That includes a manager
+asking about their own team. Nothing here requires storing a withheld developer's events: a
+backend may drop them at ingest, answering as it does for any accepted event, or store and
+withhold them, as long as it never serves them and only counts the developer. A developer whose tokens are all
+revoked has left and is neither named nor counted, opted out or not. A manager whose token has no tenant gets
+`"team": null` and no developers.
 
-`repair_attribution` is the engineer's block summed across the team, under the same caveats. It
-names nobody, so opted-out developers count in it. Unlike the engineer's, it is sent with zeros
-when the team had labeled work and none of it was repair-heavy, since that is a statement about the
-team; a team with no labeled work answers `insufficient_data`.
+**Limits.** The client refuses an answer past any of these: a cohort of 1000 developers, withheld
+ones included, a handle of 200 characters, a `next` of 2048, a body of 4 MB, and 10 seconds for one
+answer. It drops an event's string value past 1000 characters. One report reads at most 300 MB of
+events (about a million) in 5 minutes.
 
-**A cohort smaller than the tenant is not defined today, and does not need to be.** Every response
-names what it answered for, so a backend can grow a selector later, a client reading tenant-wide
-reports keeps reading correctly, and one that wants a sub-team asks for it already knowing the
-shape of the answer.
+**Two routes of their own, not a mode on `/insights`.** `/insights` promises the caller's own data
+and nothing else. These name individuals, so they sit behind their own paths and their own role
+check, and neither promise depends on a query parameter.
+
+**Gate every call.** The role is the one on the token's own record: nothing a developer can edit on
+their machine grants it, and a client that hides `--team` from an engineer is a courtesy. Resolve
+the role and who is withheld on each request, never from an earlier roster. The events route answers
+a withheld developer, a departed one and an unknown handle with the same
+`404 {"error": "Not found"}`, without reading their events, so this route cannot be used to probe
+for an opt-out. Two rosters can still show one: a handle leaves `developers` as `withheld` rises.
+
+A token that is not a manager's gets `403`, not `401`, which would send a manager off to fix a token
+that is fine. A missing or malformed parameter on the events route gets `400`, a failed read `500`
+with no detail, and a wrong method `405`. A backend that does not serve these routes answers `404`
+on the roster.
 
 ## Building one
 
 Start from [`examples/backend-node/server.js`](../examples/backend-node/server.js) — it implements
 both required routes, serves the optional `/ingest/batch` idempotently on `event_id`, answers
-`/insights` with `enabled: false`, leaves `/insights/team` unimplemented so it falls through to a
-`404`, appends to JSONL, and runs with `node server.js`. Point a client at it:
+`/insights` with `enabled: false`, leaves the two team routes unimplemented so they fall through
+to a `404`, appends to JSONL, and runs with `node server.js`. Point a client at it:
 
 ```bash
 pheebs config set base-url http://localhost:8787

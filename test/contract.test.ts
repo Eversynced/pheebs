@@ -1,25 +1,23 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
 import { EVENTS } from "../src/hooks/types.js";
 
 const spec = readFileSync(join(import.meta.dirname, "..", "openapi.yaml"), "utf-8");
 
-// The repo carries no YAML parser, so the envelope's `event` enum is read as the list of items
-// under its `enum:` key. A self-hoster validating against this list rejects whatever is missing.
 function envelopeEventEnum(): string[] {
-  const block = spec.match(/\n {8}event:\n {10}type: string\n {10}enum:\n((?: {12}- \S+\n)+)/);
-  if (!block) throw new Error("EventEnvelope.event enum not found");
-  return block[1]
-    .trim()
-    .split("\n")
-    .map((line) => line.trim().slice(2));
+  return parse(spec).components.schemas.EventEnvelope.properties.event.enum;
 }
 
 describe("openapi.yaml", () => {
   // Events only Cursor and Codex produced. The client no longer sends them, but a backend may still
   // hold or receive them, so the schema keeps them marked deprecated.
   const DEPRECATED_EVENTS = ["tool_invoked", "compaction_completed", "permission_requested"];
+
+  it("parses as YAML", () => {
+    expect(parse(spec).openapi).toBe("3.1.0");
+  });
 
   it("lists every event the client emits, and the deprecated ones, and nothing else", () => {
     expect(envelopeEventEnum().sort()).toEqual(
@@ -28,7 +26,6 @@ describe("openapi.yaml", () => {
   });
 
   it("drops /classify-prompt and deprecates prompt_collection", () => {
-    expect(spec).toContain('\n  version: "1.13.0"\n');
     expect(spec).toContain("Two routes are required: `/ingest` and `/validate-token`.");
     expect(spec).not.toMatch(/\n {2}\/classify-prompt:/);
     expect(spec).not.toContain("ClassifyResponse");
@@ -45,6 +42,57 @@ describe("openapi.yaml", () => {
     );
     expect(doc).toContain("Contract 1.12.0 deprecates `/otel`");
     expect(doc).toContain("## `/otel` (deprecated, optional)");
+  });
+
+  it("says in the contract doc that 1.14.0 leaves opted-out developers out of team numbers", () => {
+    const doc = readFileSync(
+      join(import.meta.dirname, "..", "docs", "backend-contract.md"),
+      "utf-8",
+    );
+    expect(doc).toContain("Contract 1.14.0 keeps opted-out developers out");
+  });
+
+  it("documents the team event routes as optional, and drops /insights/team", () => {
+    expect(spec).toContain('\n  version: "1.15.0"\n');
+    expect(spec).toContain("\n  /insights/team/roster:\n");
+    expect(spec).toContain("\n  /insights/team/events:\n");
+    expect(spec).not.toMatch(/\n {2}\/insights\/team:/);
+    expect(spec).not.toContain("TeamInsightsResponse");
+    const doc = readFileSync(
+      join(import.meta.dirname, "..", "docs", "backend-contract.md"),
+      "utf-8",
+    );
+    expect(doc).toContain("Contract 1.15.0 adds `/insights/team/roster`");
+    expect(doc).not.toContain("`GET /insights/team`");
+    expect(doc).not.toContain("still count in the funnel");
+    expect(spec).not.toContain("still count in the funnel");
+  });
+
+  it("serves each developer's client versions on the roster, and leaves the window to the client", () => {
+    const { paths, components } = parse(spec);
+    const roster = components.schemas.TeamRoster;
+    expect(roster.required).toContain("client_versions");
+    const versions = roster.properties.client_versions;
+    expect(versions.type).toBe("object");
+    expect(versions.additionalProperties.type).toBe("array");
+    const item = versions.additionalProperties.items;
+    expect([...item.required].sort()).toEqual(["ai_tool", "first_day", "version"]);
+    expect(item.properties).toMatchObject({
+      ai_tool: { type: "string" },
+      version: { type: "string" },
+      first_day: { type: "string", format: "date" },
+    });
+
+    expect(roster.required).not.toContain("since");
+    expect(roster.properties).not.toHaveProperty("since");
+
+    const since = paths["/insights/team/events"].get.parameters.find(
+      (parameter: { name: string }) => parameter.name === "since",
+    );
+    expect(since).toMatchObject({ in: "query", required: true, schema: { format: "date" } });
+    expect(since.description.replace(/\s+/g, " ")).toContain(
+      "Not after today, and at most 367 days before it.",
+    );
   });
 
   it("carries the version that deprecated Cursor and Codex, and marks what they produced", () => {
