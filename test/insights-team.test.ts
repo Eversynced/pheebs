@@ -526,6 +526,17 @@ describe("fetchTeamReport: events that cannot be read", () => {
     expect(await errorOf(30, { bytes: served / 2, ms: 60_000 })).toContain("more events");
   });
 
+  it("counts the size in bytes, not in characters", async () => {
+    const events = [{ codebase: "\u65e5".repeat(900) }];
+    serveWith({
+      events: (url) =>
+        url.searchParams.has("after") || url.searchParams.get("developer") !== "pam"
+          ? reply({ developer: url.searchParams.get("developer"), events: [] })
+          : reply({ developer: "pam", events, next: "c-1" }),
+    });
+    expect(await errorOf(30, { bytes: 2000, ms: 60_000 })).toContain("more events");
+  });
+
   it("gives up at 300 MB or five minutes unless told otherwise", async () => {
     let n = 0;
     const filler = "x".repeat(4_000_000);
