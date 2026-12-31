@@ -259,11 +259,12 @@ event is sent to any backend, so there is nothing to read.
 
 - **A manager can read your events one by one** where the backend serves team events, under your
   developer name, with their timestamps, going back up to about a year. The team roster also gives
-  them the first day each client version was seen for you, over all your history. The event fields
-  are the ones listed as `TeamEvent` in [`openapi.yaml`](./openapi.yaml): tags, counts, token totals
-  and model ids, and names such as the codebase (repo or folder, including any other repo your hooks
-  run in), tools and MCP methods, custom agents, slash commands or skills, and MCP servers. Prompt
-  labels are included, labels from local classification among them.
+  them each AI tool and Pheebs version you used, with the first day each was seen, over all your
+  history. The event fields are the ones listed as `TeamEvent` in [`openapi.yaml`](./openapi.yaml):
+  tags, counts, token totals and model ids, and names such as the codebase (repo or folder,
+  including any other repo your hooks run in), tools and MCP methods, custom agents, slash commands
+  or skills, and MCP servers. Prompt labels are included, labels from local classification among
+  them.
 - **A manager can also see your practice states and judgement signals by name**, computed from
   those events on their machine, or by the backend (`/insights/team`).
 - **Never your prompt text.** No event carries it.

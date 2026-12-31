@@ -465,10 +465,11 @@ A client whose history does not reach a view's window leaves that comparison out
 reading it short.
 
 **Client versions.** `client_versions` has a key for every handle in `developers`, never a withheld
-developer. Each entry's `first_day` is the earliest UTC day any token the developer holds or held in
-the tenant was seen on that `version` with that `ai_tool`, over all their history and not only
-`days`: events fetched from `since` on cannot show when a version was first used. Entries are sorted
-by `ai_tool`, then `version`, and a developer with none gets `[]`.
+developer. Each entry's `first_day` is the UTC day of the earliest event `timestamp` with that
+`ai_tool` and `version`, sent with any token the developer holds or held in the tenant, over all their
+history and not only `days`: events fetched from `since` on cannot show when a version was first used.
+There is one entry per distinct `ai_tool` and `version`, sorted by `ai_tool`, then `version`, compared
+as strings, and a developer with none gets `[]`.
 
 **Paging.** A page holds at most 1000 events, in a stable order the backend chooses. Pass `next`
 back as `after` until a page arrives without one, which is an empty page; a short page does not end the

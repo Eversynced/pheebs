@@ -1442,8 +1442,9 @@ components:
           type: object
           description: |
             The client versions each developer has been seen on, keyed by every handle in
-            `developers`. Never a withheld developer. Each list is sorted by `ai_tool`, then
-            `version`, and is `[]` when there are none.
+            `developers`. Never a withheld developer. Each list has one entry per distinct
+            `ai_tool` and `version`, is sorted by `ai_tool`, then `version`, compared as strings,
+            and is `[]` when there are none.
           additionalProperties:
             type: array
             items:
@@ -1458,8 +1459,9 @@ components:
                   type: string
                   format: date
                   description: |
-                    The earliest UTC day any token the developer holds or held in the tenant was
-                    seen on this version, over all their history, not limited to `days`.
+                    The UTC day of the earliest event `timestamp` with this `ai_tool` and
+                    `version`, sent with any token the developer holds or held in the tenant, over
+                    all their history, not limited to `days`.
         withheld:
           type: integer
           description: |
