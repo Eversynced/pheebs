@@ -175,13 +175,14 @@ describe("pheebs insights --team: output", () => {
   });
 
   it("leaves nothing of what it read on disk", async () => {
+    const fresh = home({ token: TOKEN, id: "tok-1", developer: "michael", role: "manager" });
     const files = () =>
-      readdirSync(manager, { recursive: true, withFileTypes: true })
+      readdirSync(fresh, { recursive: true, withFileTypes: true })
         .filter((entry) => entry.isFile())
         .map(({ parentPath, name }) => [name, readFileSync(join(parentPath, name), "utf-8")])
         .sort();
     const before = files();
-    await cli(manager, "insights", "--team");
+    await cli(fresh, "insights", "--team");
     expect(files()).toEqual(before);
   });
 
