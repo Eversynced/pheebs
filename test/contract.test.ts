@@ -68,6 +68,33 @@ describe("openapi.yaml", () => {
     expect(spec).not.toContain("still count in the funnel");
   });
 
+  it("serves each developer's client versions on the roster, and leaves the window to the client", () => {
+    const { paths, components } = parse(spec);
+    const roster = components.schemas.TeamRoster;
+    expect(roster.required).toContain("client_versions");
+    const versions = roster.properties.client_versions;
+    expect(versions.type).toBe("object");
+    expect(versions.additionalProperties.type).toBe("array");
+    const item = versions.additionalProperties.items;
+    expect([...item.required].sort()).toEqual(["ai_tool", "first_day", "version"]);
+    expect(item.properties).toMatchObject({
+      ai_tool: { type: "string" },
+      version: { type: "string" },
+      first_day: { type: "string", format: "date" },
+    });
+
+    expect(roster.required).not.toContain("since");
+    expect(roster.properties).not.toHaveProperty("since");
+
+    const since = paths["/insights/team/events"].get.parameters.find(
+      (parameter: { name: string }) => parameter.name === "since",
+    );
+    expect(since).toMatchObject({ in: "query", required: true, schema: { format: "date" } });
+    expect(since.description.replace(/\s+/g, " ")).toContain(
+      "Not after today, and at most 367 days before it.",
+    );
+  });
+
   it("carries the version that deprecated Cursor and Codex, and marks what they produced", () => {
     const deprecated = [
       "rule_attachment_count",

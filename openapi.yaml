@@ -436,8 +436,10 @@ paths:
           in: query
           required: true
           description: |
-            First UTC day to serve, normally the roster's `since`. Not after today, and at most 367
-            days before it.
+            First UTC day to serve. Not after today, and at most 367 days before it. The client
+            picks it: the reference client asks for what its views need, the window before this one
+            for the wholesale watch and the 28-day repertoire window, capped at 366 days back from
+            the roster's `as_of`, so a midnight between the roster and the last page still fits.
           schema: { type: string, format: date }
         - name: after
           in: query
@@ -1417,19 +1419,12 @@ components:
 
     TeamRoster:
       type: object
-      required: [as_of, since, days, team, developers, withheld]
+      required: [as_of, days, team, developers, client_versions, withheld]
       properties:
         as_of:
           type: string
           format: date-time
           description: When the cohort was read. A client takes it as "today" when computing.
-        since:
-          type: string
-          format: date
-          description: |
-            First day to request events from: `max(days, 28) + 1` days before the day of `as_of`.
-            28 days is the repertoire window, whatever `days` asks, and the extra day keeps whole a
-            session that began the day before the window.
         days:
           type: integer
           description: The window actually used, which may be smaller than the one requested.
@@ -1443,6 +1438,28 @@ components:
           description: |
             Handles whose events are served, sorted. Never a withheld developer.
           items: { type: string }
+        client_versions:
+          type: object
+          description: |
+            The client versions each developer has been seen on, keyed by every handle in
+            `developers`. Never a withheld developer. Each list is sorted by `ai_tool`, then
+            `version`, and is `[]` when there are none.
+          additionalProperties:
+            type: array
+            items:
+              type: object
+              required: [ai_tool, version, first_day]
+              properties:
+                ai_tool: { type: string }
+                version:
+                  type: string
+                  description: The Pheebs client version, as in an event's `version`.
+                first_day:
+                  type: string
+                  format: date
+                  description: |
+                    The earliest UTC day any token the developer holds or held in the tenant was
+                    seen on this version, over all their history, not limited to `days`.
         withheld:
           type: integer
           description: |

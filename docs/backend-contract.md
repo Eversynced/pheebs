@@ -135,7 +135,9 @@ Contract 1.14.0 keeps opted-out developers out of the medians and the `repair_at
 for. No route or property changes shape.
 
 Contract 1.15.0 adds `/insights/team/roster` and `/insights/team/events`, both optional, and
-deprecates `/insights/team`: see [team events](#team-events-optional-manager-only). On every team
+deprecates `/insights/team`: see [team events](#team-events-optional-manager-only). The roster
+says when each developer was first seen on each client version, and the client picks how far back
+to read events. On every team
 route, a developer who opted out adds nothing to the funnel counts, the team stats, the medians
 or the sums, nor to `team_median` on `/insights`. A backend that serves only `/insights/team`
 stays conformant once it does the same. It also declares `run_in_background`, `lines_changed` and
@@ -419,15 +421,21 @@ serves them by team and decides who is served; it computes no view.
 ```json
 {
   "as_of": "2026-03-31T12:00:00.000Z",
-  "since": "2026-02-28",
   "days": 30,
   "team": { "kind": "tenant", "engineers": 3, "name": "Dunder Mifflin" },
   "developers": ["jim", "pam"],
+  "client_versions": {
+    "jim": [],
+    "pam": [
+      { "ai_tool": "claude_code", "version": "1.3.0", "first_day": "2025-11-04" },
+      { "ai_tool": "claude_code", "version": "1.4.0", "first_day": "2026-03-02" }
+    ]
+  },
   "withheld": 1
 }
 ```
 
-`GET /insights/team/events?developer=pam&since=2026-02-28` returns one developer's events:
+`GET /insights/team/events?developer=pam&since=2026-01-30` returns one developer's events:
 
 ```json
 {
@@ -448,11 +456,19 @@ serves them by team and decides who is served; it computes no view.
 }
 ```
 
-**The window.** `days` is clamped and reported as on `/insights`. `since` reaches back
-`max(days, 28) + 1` days from `as_of`, because the repertoire window is 28 days whatever was
-asked, and a session that began the day before the window has to arrive whole. A client takes
-`as_of` as its "today", so both sides agree on the window. `since` on the events route may not be
-after today, nor more than 367 days before it.
+**The window.** `days` is clamped and reported as on `/insights`. A client takes `as_of` as its
+"today", so both sides agree on the window. The client picks `since` on the events route, which may
+not be after today, nor more than 367 days before it. The reference client asks for what its views
+need: the window before this one for the wholesale watch, and the 28-day repertoire window. It goes
+at most 366 days back from `as_of`, so a midnight between the roster and the last page still fits.
+A client whose history does not reach a view's window leaves that comparison out rather than
+reading it short.
+
+**Client versions.** `client_versions` has a key for every handle in `developers`, never a withheld
+developer. Each entry's `first_day` is the earliest UTC day any token the developer holds or held in
+the tenant was seen on that `version` with that `ai_tool`, over all their history and not only
+`days`: events fetched from `since` on cannot show when a version was first used. Entries are sorted
+by `ai_tool`, then `version`, and a developer with none gets `[]`.
 
 **Paging.** A page holds at most 1000 events, in a stable order the backend chooses. Pass `next`
 back as `after` until a page arrives without one, which is an empty page; a short page does not end the
