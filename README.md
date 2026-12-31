@@ -266,17 +266,18 @@ Managers can read the same model across their tenant:
 ```bash
 pheebs insights --team            # adoption, heatmap, team stats, signals by engineer, spend
 pheebs insights --team --days 28  # a different window
-pheebs insights --team --json     # the raw payload, for scripting
+pheebs insights --team --json     # the computed report, for scripting
 ```
 
-This reads `GET /insights/team` and needs a backend and a manager token from an admin.
-`pheebs --help` lists `--team` once a manager's token has been set, so after a promotion re-run
-`pheebs config set token`; the flag works either way. Anyone else gets a plain refusal, because the
-backend checks the role on every call. On a backend that serves team events, a manager can also
-read your events one by one: see [What a manager can read](./PRIVACY.md#what-a-manager-can-read).
-Developers who opted out are never a row in the two tables
-that name people, add nothing to the team's figures, and each of those tables says how many were
-withheld. A view the backend cannot produce says why in one line rather than printing zeros.
+This reads the team's roster and events from the backend (`GET /insights/team/roster` and
+`/insights/team/events`) and computes every view on your machine. It needs a backend and a manager
+token from an admin. `pheebs --help` lists `--team` once a manager's token has been set, so after a
+promotion re-run `pheebs config set token`; the flag works either way. Anyone else gets a plain
+refusal, because the backend checks the role on every call. A manager can also read your events one
+by one: see [What a manager can read](./PRIVACY.md#what-a-manager-can-read). Developers who opted
+out are never a row in the two tables that name people, add nothing to the team's figures, and each
+of those tables says how many were withheld. A view the events cannot support says why in one line
+rather than printing zeros.
 
 ## Setup in detail
 
@@ -421,7 +422,7 @@ pheebs hook <event_name> [--trigger-type <type>]
 | `insights --days <n>` | Set the window, 1 to 365 (default: 30 days locally, the backend's window otherwise) |
 | `insights --json` | Print the raw `/insights` payload, or the local report marked `"local": true`, for scripting |
 | `insights --local` | Render from the local log with no request, even with a backend set |
-| `insights --team` | Render the team report from `/insights/team` (manager tokens only; combines with `--days` and `--json`) |
+| `insights --team` | Compute and render the team report from the events the backend serves (manager tokens only; combines with `--days` and `--json`) |
 | `insights --explain [term]` | Print what a term in the report means, or list the terms; takes no other option |
 | `scan` | Scan the current repo for AI-config artifacts, recording presence and counts, never paths or contents |
 | `flush` | Send queued events to the backend now, instead of waiting for the background sender |

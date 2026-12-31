@@ -237,10 +237,11 @@ and the event carries no `prompt_intent` field at all.
 ## The insights command
 
 With a backend configured, `pheebs insights` makes one authenticated `GET /insights` to it and
-renders the report in your terminal ([`src/insights.ts`](./src/insights.ts)). It is the only
-outbound request that reads rather than writes: no event is emitted, no hook path runs, and
-nothing is added to `~/.pheebs/logs/`. The response is held in memory for as long as it takes to
-print it.
+renders the report in your terminal ([`src/insights.ts`](./src/insights.ts)). With `--team`, a
+manager's command reads the team's roster and events instead (see
+[What a manager can read](#what-a-manager-can-read)). These are the only outbound requests that read rather than write:
+no event is emitted, no hook path runs, and nothing is added to `~/.pheebs/logs/`. The response is
+held in memory for as long as it takes to print it.
 
 With no backend endpoint set, or with `--local`, the command makes no request at all. It reads
 `~/.pheebs/logs/` and computes the repertoire, the judgement signals, the token counts and
@@ -266,7 +267,8 @@ event is sent to any backend, so there is nothing to read.
   or skills, and MCP servers. Prompt labels are included, labels from local classification among
   them.
 - **A manager can also see your practice states and judgement signals by name**, computed from
-  those events on their machine, or by the backend (`/insights/team`).
+  those events on their machine ([`src/insights-team.ts`](./src/insights-team.ts)). The command holds
+  what it reads in memory and writes none of it to disk.
 - **Never your prompt text.** No event carries it.
 - **If you opted out, none of your events are served.** The manager sees only how many developers
   opted out. The client still sends your events, and the backend may drop them or keep them without

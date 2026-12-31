@@ -1,5 +1,6 @@
-// The boundary for `/insights/team`, on the same terms as `normalize` for `/insights`: the response
-// is untrusted, and everything that defends against that lives here. It reuses that module's
+// The boundary for the team report, on the same terms as `normalize` for `/insights`. The report is
+// computed on this machine, but the names in it are a backend's, so it is untrusted all the same,
+// and everything that makes it safe to draw lives here. It reuses that module's
 // primitives so a string, a count or a trend is cleaned one way on both routes. What comes out is
 // a structure the team renderer can be total over without guarding anything itself.
 //
